@@ -177,6 +177,21 @@ async function addAccount(fields) {
   return operation;
 }
 
+async function resetAccountPassword(id, password) {
+  const operation = accountWriteQueue.then(async () => {
+    const users = await readUsers();
+    const index = users.findIndex((user) => user.id === id);
+    if (index < 0) throw Object.assign(new Error('Account not found.'), { status: 404 });
+    const salt = randomBytes(16);
+    const hash = await scrypt(password, salt, 64);
+    users[index] = { ...users[index], salt: salt.toString('hex'), passwordHash: Buffer.from(hash).toString('hex') };
+    await writeUsers(users);
+    return users[index];
+  });
+  accountWriteQueue = operation.catch(() => undefined);
+  return operation;
+}
+
 async function passwordMatches(password, user) {
   if (typeof password !== 'string' || !user?.salt || !user?.passwordHash) return false;
   const derived = Buffer.from(await scrypt(password, Buffer.from(user.salt, 'hex'), 64));
@@ -1142,6 +1157,19 @@ async function handleApi(req, res, url) {
       const user = await addAccount(fields);
       await recordAudit(req, 'account.create', user.email, { role: user.role });
       return sendJson(res, 201, { account: publicUser(user) });
+    }
+    const accountPasswordMatch = pathname.match(/^\/api\/admin\/accounts\/([a-z0-9-]{36})\/password$/i);
+    if (accountPasswordMatch && req.method === 'POST') {
+      if (consumeRateLimit(req, 'admin-password-reset', 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many password resets. Try again later.' });
+      const body = await readJson(req);
+      const password = typeof body?.password === 'string' ? body.password : '';
+      if (password.length < 8 || password.length > 128) return sendJson(res, 400, { error: 'Use a password between 8 and 128 characters.' });
+      const target = await resetAccountPassword(accountPasswordMatch[1], password);
+      await recordAudit(req, 'account.password.reset', target.email, { role: target.role });
+      for (const [token, active] of sessions) if (active.user.email === target.email) sessions.delete(token);
+      const signedOut = target.email === session.user.email;
+      if (signedOut) clearSessionCookie(res);
+      return sendJson(res, 200, { updated: true, signedOut });
     }
     const accountMatch = pathname.match(/^\/api\/admin\/accounts\/([a-z0-9-]{36})$/i);
     if (accountMatch && req.method === 'PATCH') {

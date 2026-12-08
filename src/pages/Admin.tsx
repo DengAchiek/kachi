@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, BarChart3, ClipboardList, House, ImagePlus, LayoutDashboard, LogOut, Menu, MessageSquareQuote, Package, RefreshCw, Save, ScrollText, Settings, ShieldCheck, Store, Tag, UsersRound, Video, X } from 'lucide-react';
+import { ArrowUpRight, BarChart3, ClipboardList, House, ImagePlus, KeyRound, LayoutDashboard, LogOut, Menu, MessageSquareQuote, Package, RefreshCw, Save, ScrollText, Settings, ShieldCheck, Store, Tag, UsersRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { categories } from '../data/products';
 import { Promotion, StoreSettings, useCatalog } from '../store/catalog';
@@ -104,6 +104,11 @@ export default function Admin() {
   const [accountDraft, setAccountDraft] = useState({ name: '', email: '', password: '', role: 'admin' as StaffRole | 'customer' });
   const [accountNotice, setAccountNotice] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
+  const [passwordResetAccount, setPasswordResetAccount] = useState<StoreAccount | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [confirmResetPassword, setConfirmResetPassword] = useState('');
+  const [passwordResetNotice, setPasswordResetNotice] = useState('');
+  const [resettingPassword, setResettingPassword] = useState(false);
   const [analyticsDays, setAnalyticsDays] = useState(30);
   const [settingsDraft, setSettingsDraft] = useState<StoreSettings>(liveSettings);
   const [settingsNotice, setSettingsNotice] = useState('');
@@ -340,6 +345,50 @@ export default function Admin() {
       await loadAccounts();
       setAccountNotice(`${account.email} role updated. Their active sessions have been signed out.`);
     } catch (error) { setAccountNotice(error instanceof Error ? error.message : 'Could not update this account.'); }
+  }
+
+  async function resetAccountPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!passwordResetAccount) return;
+    if (resetPassword.length < 8 || resetPassword.length > 128) {
+      setPasswordResetNotice('Use a password between 8 and 128 characters.');
+      return;
+    }
+    if (resetPassword !== confirmResetPassword) {
+      setPasswordResetNotice('The passwords do not match.');
+      return;
+    }
+    setResettingPassword(true);
+    setPasswordResetNotice('');
+    try {
+      const result = await apiJson<{ signedOut: boolean }>(`/api/admin/accounts/${passwordResetAccount.id}/password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: resetPassword }),
+      });
+      const email = passwordResetAccount.email;
+      setPasswordResetAccount(null);
+      setResetPassword('');
+      setConfirmResetPassword('');
+      if (result.signedOut) {
+        setAuth('signed-out');
+      } else {
+        await loadAccounts();
+        setAccountNotice(`Password reset for ${email}. Their active sessions have been signed out.`);
+      }
+    } catch (error) {
+      setPasswordResetNotice(error instanceof Error ? error.message : 'Could not reset this password.');
+    } finally {
+      setResettingPassword(false);
+    }
+  }
+
+  function closePasswordReset() {
+    if (resettingPassword) return;
+    setPasswordResetAccount(null);
+    setResetPassword('');
+    setConfirmResetPassword('');
+    setPasswordResetNotice('');
   }
 
   async function removeAccount(account: StoreAccount) {
@@ -620,7 +669,8 @@ export default function Admin() {
         </section>
 
         <section id="accounts" aria-labelledby="accounts-heading" hidden={activeSection !== 'accounts'}>
-          <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Access management</p><h2 id="accounts-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Accounts and team access</h2><p className="mt-2 text-sm text-[#77736b]">Create customers or staff, adjust team roles, and remove accounts. Role changes sign that account out of active sessions.</p></div>
+          <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Access management</p><h2 id="accounts-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Accounts and team access</h2><p className="mt-2 text-sm text-[#77736b]">Create accounts, reset passwords, adjust team roles, and remove accounts. Password resets and role changes sign the account out of active sessions.</p></div>
+          {accountNotice && <p role="status" className="mb-4 rounded-xl bg-[#f6f3eb] p-3 text-sm text-[#5d5035]">{accountNotice}</p>}
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,.8fr)_minmax(0,1.2fr)]">
             <form onSubmit={createAccount} className="rounded-2xl border border-[#e9e4d9] bg-white p-5">
               <h3 className="text-sm font-semibold text-[#343129]">Create an account</h3>
@@ -628,7 +678,6 @@ export default function Admin() {
               <label className="mt-3 block text-xs font-semibold text-[#49463f]">Email<input required type="email" maxLength={254} value={accountDraft.email} onChange={(event) => setAccountDraft((current) => ({ ...current, email: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
               <label className="mt-3 block text-xs font-semibold text-[#49463f]">Temporary password<input required type="password" minLength={8} maxLength={128} value={accountDraft.password} onChange={(event) => setAccountDraft((current) => ({ ...current, password: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /><span className="mt-1 block font-normal text-[#858075]">At least 8 characters. Share it securely.</span></label>
               <label className="mt-3 block text-xs font-semibold text-[#49463f]">Account type<select value={accountDraft.role} onChange={(event) => setAccountDraft((current) => ({ ...current, role: event.target.value as StaffRole | 'customer' }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm outline-none focus:border-[#a48a55]"><option value="admin">Full admin</option><option value="editor">Catalog editor</option><option value="analyst">Analytics viewer</option><option value="fulfillment">Order fulfillment</option><option value="customer">Customer</option></select></label>
-              {accountNotice && <p role="status" className="mt-3 rounded-xl bg-[#f6f3eb] p-3 text-xs text-[#5d5035]">{accountNotice}</p>}
               <button disabled={creatingAccount} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white hover:bg-[#3a3529] disabled:opacity-50"><Save size={15} />{creatingAccount ? 'Creating…' : 'Create account'}</button>
             </form>
             <section className="overflow-hidden rounded-2xl border border-[#e9e4d9] bg-white">
@@ -637,12 +686,21 @@ export default function Admin() {
                 <ul className="divide-y divide-[#f0ede7]">
                   {accounts.map((account) => {
                     const isCurrentUser = account.email === staffEmail;
-                    return <li key={account.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#343129]">{account.name}{isCurrentUser && <span className="ml-2 text-[10px] text-[#9c8658]">You</span>}</p><p className="truncate text-xs text-[#858075]">{account.email}</p><time className="mt-1 block text-[10px] text-[#969084]">Joined {new Date(account.createdAt).toLocaleDateString()}</time></div><div className="flex shrink-0 items-center gap-2"><label className="sr-only" htmlFor={`role-${account.id}`}>Role for {account.email}</label><select id={`role-${account.id}`} value={account.role} disabled={isCurrentUser} onChange={(event) => void updateAccountRole(account, event.target.value as StoreAccount['role'])} className="min-h-9 rounded-lg border border-[#ded9ce] bg-white px-2 text-[10px] font-semibold capitalize text-[#514d44] disabled:bg-[#f5f3ef] disabled:opacity-60"><option value="admin">Admin</option><option value="editor">Editor</option><option value="analyst">Analyst</option><option value="fulfillment">Fulfillment</option><option value="customer">Customer</option></select><button type="button" disabled={isCurrentUser} onClick={() => void removeAccount(account)} className="min-h-9 rounded-lg border border-red-200 px-2.5 text-[10px] font-semibold text-red-800 disabled:cursor-not-allowed disabled:opacity-40">Remove</button></div></li>;
+                    return <li key={account.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#343129]">{account.name}{isCurrentUser && <span className="ml-2 text-[10px] text-[#9c8658]">You</span>}</p><p className="truncate text-xs text-[#858075]">{account.email}</p><time className="mt-1 block text-[10px] text-[#969084]">Joined {new Date(account.createdAt).toLocaleDateString()}</time></div><div className="flex shrink-0 items-center gap-2"><label className="sr-only" htmlFor={`role-${account.id}`}>Role for {account.email}</label><select id={`role-${account.id}`} value={account.role} disabled={isCurrentUser} onChange={(event) => void updateAccountRole(account, event.target.value as StoreAccount['role'])} className="min-h-9 rounded-lg border border-[#ded9ce] bg-white px-2 text-[10px] font-semibold capitalize text-[#514d44] disabled:bg-[#f5f3ef] disabled:opacity-60"><option value="admin">Admin</option><option value="editor">Editor</option><option value="analyst">Analyst</option><option value="fulfillment">Fulfillment</option><option value="customer">Customer</option></select><button type="button" onClick={() => { setPasswordResetAccount(account); setResetPassword(''); setConfirmResetPassword(''); setPasswordResetNotice(''); }} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#ded9ce] px-2.5 text-[10px] font-semibold text-[#514d44] transition hover:bg-[#f8f6f1]"><KeyRound size={13} />Reset password</button><button type="button" disabled={isCurrentUser} onClick={() => void removeAccount(account)} className="min-h-9 rounded-lg border border-red-200 px-2.5 text-[10px] font-semibold text-red-800 disabled:cursor-not-allowed disabled:opacity-40">Remove</button></div></li>;
                   })}
                 </ul>
               ) : <p className="px-5 py-8 text-sm text-[#858075]">No registered accounts yet.</p>}
             </section>
           </div>
+          {passwordResetAccount && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closePasswordReset(); }}>
+            <form role="dialog" aria-modal="true" aria-labelledby="reset-password-heading" onSubmit={(event) => void resetAccountPassword(event)} className="w-full max-w-md rounded-2xl border border-[#e9e4d9] bg-white p-5 shadow-2xl sm:p-6">
+              <div className="flex items-start justify-between gap-3"><div><span className="grid size-10 place-items-center rounded-xl bg-[#f2ede1] text-[#816b3e]"><KeyRound size={18} /></span><h3 id="reset-password-heading" className="mt-4 font-heading text-xl font-semibold text-[#25231e]">Reset account password</h3><p className="mt-1 break-all text-sm text-[#77736b]">{passwordResetAccount.email}</p></div><button type="button" aria-label="Close password reset" onClick={closePasswordReset} className="grid size-9 place-items-center rounded-full text-[#77736b] hover:bg-[#f5f3ef]"><X size={17} /></button></div>
+              <label className="mt-5 block text-xs font-semibold text-[#49463f]">New password<input autoFocus autoComplete="new-password" required type="password" minLength={8} maxLength={128} value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
+              <label className="mt-3 block text-xs font-semibold text-[#49463f]">Confirm new password<input autoComplete="new-password" required type="password" minLength={8} maxLength={128} value={confirmResetPassword} onChange={(event) => setConfirmResetPassword(event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /><span className="mt-1 block font-normal text-[#858075]">Use at least 8 characters. The account will be signed out everywhere.</span></label>
+              {passwordResetNotice && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{passwordResetNotice}</p>}
+              <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={resettingPassword} onClick={closePasswordReset} className="min-h-10 rounded-full border border-[#ded9ce] px-4 text-xs font-semibold text-[#514d44] disabled:opacity-50">Cancel</button><button type="submit" disabled={resettingPassword} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1d1c18] px-4 text-xs font-semibold text-white disabled:opacity-50"><KeyRound size={14} />{resettingPassword ? 'Resetting…' : 'Reset password'}</button></div>
+            </form>
+          </div>}
         </section>
         <section id="activity" aria-labelledby="activity-heading" hidden={activeSection !== 'activity'}>
           <div className="mb-6 flex items-end justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Control and accountability</p><h2 id="activity-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Staff activity log</h2><p className="mt-2 text-sm text-[#77736b]">Review who changed store settings, products, promotions, accounts, and orders.</p></div><button onClick={() => void loadAudit()} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ddd7ca] bg-white px-4 text-xs font-semibold text-[#504b40]"><RefreshCw size={14} />Refresh</button></div>
