@@ -45,16 +45,41 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => void }) {
-  const initialToken = new URLSearchParams(window.location.search).get('reset') ?? '';
-  const [mode, setMode] = useState<'login' | 'request' | 'requested' | 'reset' | 'complete'>(initialToken ? 'reset' : 'login');
+  const initialParams = new URLSearchParams(window.location.search);
+  const initialToken = initialParams.get('reset') ?? '';
+  const initialInvite = initialParams.get('invite') ?? '';
+  const [mode, setMode] = useState<'login' | 'request' | 'requested' | 'reset' | 'complete' | 'invite-checking' | 'invite' | 'invite-invalid'>(initialInvite ? 'invite-checking' : initialToken ? 'reset' : 'login');
   const [resetToken, setResetToken] = useState(initialToken);
+  const [adminInviteToken, setAdminInviteToken] = useState(initialInvite);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [invitePassword, setInvitePassword] = useState('');
+  const [inviteConfirmation, setInviteConfirmation] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!adminInviteToken) return;
+    let active = true;
+    setMode('invite-checking');
+    void apiJson('/api/auth/admin-invite/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: adminInviteToken }),
+    }).then(() => {
+      if (active) setMode('invite');
+    }).catch((error) => {
+      if (!active) return;
+      setMessage(error instanceof Error ? error.message : 'This admin invite is invalid or expired.');
+      setMode('invite-invalid');
+    });
+    return () => { active = false; };
+  }, [adminInviteToken]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -122,23 +147,55 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
     }
   }
 
+  async function acceptAdminInvite(event: FormEvent) {
+    event.preventDefault();
+    setMessage('');
+    if (invitePassword !== inviteConfirmation) {
+      setMessage('The passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await apiJson<{ user: { role: StaffRole; email: string } }>('/api/auth/admin-invite/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: adminInviteToken, name: inviteName, email: inviteEmail, password: invitePassword }),
+      });
+      setAdminInviteToken('');
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('invite');
+      window.history.replaceState(null, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+      onSuccess(result.user.role, result.user.email);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not create the admin account.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function backToLogin() {
     setMode('login');
     setMessage('');
     setResetToken('');
+    setAdminInviteToken('');
     const url = new URL(window.location.href);
     url.searchParams.delete('reset');
+    url.searchParams.delete('invite');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
-  const title = mode === 'request' || mode === 'requested' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'complete' ? 'Password updated' : 'Store access';
-  const subtitle = mode === 'request' || mode === 'requested'
-    ? 'Enter the email address linked to your account. We’ll send a reset link if it matches.'
-    : mode === 'reset'
-      ? 'Choose a new password for your KACHI account.'
-      : mode === 'complete'
-        ? 'Your account is ready to use again.'
-        : 'Sign in to view store activity, manage products, and fulfill orders.';
+  const title = mode === 'invite' || mode === 'invite-checking' ? 'Create your admin account' : mode === 'invite-invalid' ? 'Invite link unavailable' : mode === 'request' || mode === 'requested' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'complete' ? 'Password updated' : 'Store access';
+  const subtitle = mode === 'invite' || mode === 'invite-checking'
+    ? 'This one-time invitation creates a KACHI store administrator account.'
+    : mode === 'invite-invalid'
+      ? 'Ask the store administrator to generate a new invite link.'
+      : mode === 'request' || mode === 'requested'
+        ? 'Enter the email address linked to your account. We’ll send a reset link if it matches.'
+        : mode === 'reset'
+          ? 'Choose a new password for your KACHI account.'
+          : mode === 'complete'
+            ? 'Your account is ready to use again.'
+            : 'Sign in to view store activity, manage products, and fulfill orders.';
 
   return (
     <main className="grid min-h-[78vh] place-items-center bg-[#f6f4ef] px-5 py-12">
@@ -154,6 +211,23 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
           {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
           <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
           <button type="button" onClick={() => { setEmail(username.includes('@') ? username : ''); setMessage(''); setMode('request'); }} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Forgot password?</button>
+        </form>}
+
+        {mode === 'invite-checking' && <p role="status" className="mt-6 rounded-xl bg-[#f6f3eb] p-4 text-sm text-[#5d5035]">Checking your invitation…</p>}
+
+        {mode === 'invite-invalid' && <div>
+          {message && <p role="alert" className="mt-6 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+          <button type="button" onClick={backToLogin} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529]">Back to sign in</button>
+        </div>}
+
+        {mode === 'invite' && <form onSubmit={(event) => void acceptAdminInvite(event)}>
+          <label className="mt-6 block text-xs font-semibold text-[#49463f]">Full name<input autoFocus autoComplete="name" required maxLength={80} value={inviteName} onChange={(event) => setInviteName(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          <label className="mt-4 block text-xs font-semibold text-[#49463f]">Admin email<input autoComplete="email" type="email" required maxLength={254} value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          <label className="mt-4 block text-xs font-semibold text-[#49463f]">Password<input autoComplete="new-password" type="password" required minLength={8} maxLength={128} value={invitePassword} onChange={(event) => setInvitePassword(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /><span className="mt-1 block font-normal text-[#858075]">Use at least 8 characters.</span></label>
+          <label className="mt-4 block text-xs font-semibold text-[#49463f]">Confirm password<input autoComplete="new-password" type="password" required minLength={8} maxLength={128} value={inviteConfirmation} onChange={(event) => setInviteConfirmation(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+          <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Creating account…' : 'Create admin account'}</button>
+          <button type="button" onClick={backToLogin} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Cancel</button>
         </form>}
 
         {mode === 'request' && <form onSubmit={(event) => void requestReset(event)}>
@@ -211,6 +285,11 @@ export default function Admin() {
   const [confirmResetPassword, setConfirmResetPassword] = useState('');
   const [passwordResetNotice, setPasswordResetNotice] = useState('');
   const [resettingPassword, setResettingPassword] = useState(false);
+  const [adminInviteUrl, setAdminInviteUrl] = useState('');
+  const [adminInviteExpiresAt, setAdminInviteExpiresAt] = useState(0);
+  const [adminInviteNotice, setAdminInviteNotice] = useState('');
+  const [creatingAdminInvite, setCreatingAdminInvite] = useState(false);
+  const [copyingAdminInvite, setCopyingAdminInvite] = useState(false);
   const [analyticsDays, setAnalyticsDays] = useState(30);
   const [settingsDraft, setSettingsDraft] = useState<StoreSettings>(liveSettings);
   const [settingsNotice, setSettingsNotice] = useState('');
@@ -232,6 +311,7 @@ export default function Admin() {
   const filtered = useMemo(() => products.filter((product) => (product.name + ' ' + product.sku).toLowerCase().includes(search.toLowerCase())), [products, search]);
 
   const hasResetLink = new URLSearchParams(window.location.search).has('reset');
+  const hasAdminInvite = new URLSearchParams(window.location.search).has('invite');
   useEffect(() => {
     void apiJson<{ authenticated: boolean; user?: { role: StaffRole; email: string } }>('/api/admin/session')
       .then((session) => {
@@ -240,13 +320,13 @@ export default function Admin() {
           setStaffEmail(session.user.email);
           setActiveSection(session.user.role === 'fulfillment' ? 'orders' : session.user.role === 'editor' ? 'products' : 'overview');
         }
-        setAuth(!hasResetLink && session.authenticated ? 'signed-in' : 'signed-out');
+        setAuth(!hasResetLink && !hasAdminInvite && session.authenticated ? 'signed-in' : 'signed-out');
       })
       .catch(() => setAuth('signed-out'));
     void apiJson<{ enabled: boolean; mode: string }>('/api/checkout/config')
       .then((config) => setPaypalConfig(config))
       .catch(() => setPaypalConfig({ enabled: false, mode: 'sandbox' }));
-  }, [hasResetLink]);
+  }, [hasResetLink, hasAdminInvite]);
 
   useEffect(() => { setSettingsDraft(liveSettings); }, [liveSettings]);
 
@@ -438,6 +518,35 @@ export default function Admin() {
       setAccountNotice(error instanceof Error ? error.message : 'Could not create the account.');
     } finally {
       setCreatingAccount(false);
+    }
+  }
+
+  async function generateAdminInvite() {
+    setCreatingAdminInvite(true);
+    setAdminInviteUrl('');
+    setAdminInviteNotice('');
+    try {
+      const invite = await apiJson<{ url: string; expiresAt: number }>('/api/admin/accounts/invite', { method: 'POST' });
+      setAdminInviteUrl(invite.url);
+      setAdminInviteExpiresAt(invite.expiresAt);
+      setAdminInviteNotice('Invite link created. Anyone with this link can create one admin account.');
+    } catch (error) {
+      setAdminInviteNotice(error instanceof Error ? error.message : 'Could not create an admin invite.');
+    } finally {
+      setCreatingAdminInvite(false);
+    }
+  }
+
+  async function copyAdminInvite() {
+    if (!adminInviteUrl) return;
+    setCopyingAdminInvite(true);
+    try {
+      await navigator.clipboard.writeText(adminInviteUrl);
+      setAdminInviteNotice('Invite link copied. Share it only with the intended admin.');
+    } catch {
+      setAdminInviteNotice('Copy is unavailable here. Select the link and copy it manually.');
+    } finally {
+      setCopyingAdminInvite(false);
     }
   }
 
@@ -774,6 +883,11 @@ export default function Admin() {
         <section id="accounts" aria-labelledby="accounts-heading" hidden={activeSection !== 'accounts'}>
           <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Access management</p><h2 id="accounts-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Accounts and team access</h2><p className="mt-2 text-sm text-[#77736b]">Create accounts, reset passwords, adjust team roles, and remove accounts. Password resets and role changes sign the account out of active sessions.</p></div>
           {accountNotice && <p role="status" className="mb-4 rounded-xl bg-[#f6f3eb] p-3 text-sm text-[#5d5035]">{accountNotice}</p>}
+          <section className="mb-4 rounded-2xl border border-[#e9e4d9] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-[#343129]">Invite an admin</h3><p className="mt-1 text-xs text-[#858075]">Create a one-time account link that expires in 24 hours.</p></div><button type="button" onClick={() => void generateAdminInvite()} disabled={creatingAdminInvite} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1d1c18] px-4 text-xs font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-50"><KeyRound size={14} />{creatingAdminInvite ? 'Creating link…' : 'Generate admin link'}</button></div>
+            {adminInviteNotice && <p role="status" className="mt-3 rounded-xl bg-[#f6f3eb] p-3 text-xs text-[#5d5035]">{adminInviteNotice}</p>}
+            {adminInviteUrl && <div className="mt-4"><label htmlFor="admin-invite-link" className="block text-xs font-semibold text-[#49463f]">One-time invite link</label><div className="mt-2 flex flex-col gap-2 sm:flex-row"><input id="admin-invite-link" type="url" readOnly value={adminInviteUrl} onFocus={(event) => event.currentTarget.select()} className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#ded9ce] bg-[#fbfaf7] px-3 text-xs text-[#514d44] outline-none focus:border-[#a48a55]" /><button type="button" onClick={() => void copyAdminInvite()} disabled={copyingAdminInvite} className="min-h-11 rounded-xl border border-[#ded9ce] px-4 text-xs font-semibold text-[#514d44] hover:bg-[#f8f6f1] disabled:opacity-50">{copyingAdminInvite ? 'Copying…' : 'Copy link'}</button></div><p className="mt-2 text-[11px] text-[#858075]">Expires {new Date(adminInviteExpiresAt).toLocaleString()}. Share this secret link only with the intended admin.</p></div>}
+          </section>
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,.8fr)_minmax(0,1.2fr)]">
             <form onSubmit={createAccount} className="rounded-2xl border border-[#e9e4d9] bg-white p-5">
               <h3 className="text-sm font-semibold text-[#343129]">Create an account</h3>

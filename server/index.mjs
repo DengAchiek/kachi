@@ -27,6 +27,7 @@ const CATALOG_FILE = path.join(DATA_DIR, 'catalog-overrides.json');
 const ACTIVITY_FILE = path.join(DATA_DIR, 'activity.jsonl');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const PASSWORD_RESETS_FILE = path.join(DATA_DIR, 'password-resets.json');
+const ADMIN_INVITES_FILE = path.join(DATA_DIR, 'admin-invites.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'store-settings.json');
 const PROMOTIONS_FILE = path.join(DATA_DIR, 'promotions.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
@@ -39,11 +40,13 @@ const MAX_ACTIVITY_ROWS = 30000;
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const PASSWORD_RESET_MS = 30 * 60 * 1000;
+const ADMIN_INVITE_MS = 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const rateLimits = new Map();
 const scrypt = promisify(scryptCallback);
 let accountWriteQueue = Promise.resolve();
 let passwordResetWriteQueue = Promise.resolve();
+let adminInviteWriteQueue = Promise.resolve();
 let orderWriteQueue = Promise.resolve();
 let reviewWriteQueue = Promise.resolve();
 let paypalTokenCache = null;
@@ -55,6 +58,7 @@ try { await readDataFile(CATALOG_FILE); } catch { await writeDataFile(CATALOG_FI
 try { await readDataFile(ACTIVITY_FILE); } catch { await writeDataFile(ACTIVITY_FILE, ''); }
 try { await readDataFile(USERS_FILE); } catch { await writeDataFile(USERS_FILE, '[]'); }
 try { await readDataFile(PASSWORD_RESETS_FILE); } catch { await writeDataFile(PASSWORD_RESETS_FILE, '[]'); }
+try { await readDataFile(ADMIN_INVITES_FILE); } catch { await writeDataFile(ADMIN_INVITES_FILE, '[]'); }
 try { await readDataFile(SETTINGS_FILE); } catch { await writeDataFile(SETTINGS_FILE, '{}'); }
 try { await readDataFile(PROMOTIONS_FILE); } catch { await writeDataFile(PROMOTIONS_FILE, '[]'); }
 try { await readDataFile(ORDERS_FILE); } catch { await writeDataFile(ORDERS_FILE, '[]'); }
@@ -170,6 +174,19 @@ function passwordRecoveryConfig() {
   } catch { return null; }
 }
 
+function adminInviteAppOrigin(req) {
+  const requestOrigin = requireSameOrigin(req);
+  const configured = process.env.PUBLIC_APP_URL || process.env.PUBLIC_SITE_URL;
+  if (!configured) return requestOrigin;
+  try {
+    const url = new URL(configured);
+    if (!['http:', 'https:'].includes(url.protocol) || (process.env.NODE_ENV === 'production' && url.protocol !== 'https:')) throw new Error('invalid public app URL');
+    return url.origin;
+  } catch {
+    throw Object.assign(new Error('Set PUBLIC_APP_URL to the public HTTPS app address before generating an invite.'), { status: 503 });
+  }
+}
+
 async function sendPasswordResetEmail(email, resetUrl, config) {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -209,6 +226,53 @@ async function consumePasswordReset(token, password) {
     return user;
   });
   passwordResetWriteQueue = operation.catch(() => undefined);
+  return operation;
+}
+
+async function readAdminInvites() {
+  try {
+    const invites = JSON.parse(await readDataFile(ADMIN_INVITES_FILE, 'utf8'));
+    return Array.isArray(invites) ? invites : [];
+  } catch { return []; }
+}
+
+async function writeAdminInvites(invites) {
+  const temp = `${ADMIN_INVITES_FILE}.${randomUUID()}.tmp`;
+  await writeDataFile(temp, JSON.stringify(invites, null, 2), { mode: 0o600 });
+  await renameDataFile(temp, ADMIN_INVITES_FILE);
+}
+
+async function createAdminInvite() {
+  const token = randomBytes(32).toString('hex');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const expiresAt = Date.now() + ADMIN_INVITE_MS;
+  const operation = adminInviteWriteQueue.then(async () => {
+    const now = Date.now();
+    const invites = (await readAdminInvites()).filter((invite) => invite.expiresAt > now);
+    invites.push({ tokenHash, expiresAt });
+    await writeAdminInvites(invites.slice(-1000));
+  });
+  adminInviteWriteQueue = operation.catch(() => undefined);
+  await operation;
+  return { token, expiresAt };
+}
+
+async function isAdminInviteValid(token) {
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  return (await readAdminInvites()).some((invite) => invite.tokenHash === tokenHash && invite.expiresAt > Date.now());
+}
+
+async function redeemAdminInvite(token, fields) {
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const operation = adminInviteWriteQueue.then(async () => {
+    const invites = await readAdminInvites();
+    const invite = invites.find((entry) => entry.tokenHash === tokenHash && entry.expiresAt > Date.now());
+    if (!invite) throw Object.assign(new Error('This admin invite is invalid or expired. Ask an admin for a new link.'), { status: 400 });
+    const user = await addAccount({ ...fields, role: 'admin' });
+    await writeAdminInvites(invites.filter((entry) => entry.tokenHash !== tokenHash));
+    return user;
+  });
+  adminInviteWriteQueue = operation.catch(() => undefined);
   return operation;
 }
 
@@ -1155,6 +1219,30 @@ async function handleApi(req, res, url) {
     const session = currentSession(req);
     return sendJson(res, 200, { authenticated: Boolean(session), user: session?.user ?? null });
   }
+  if (req.method === 'POST' && pathname === '/api/auth/admin-invite/validate') {
+    if (consumeRateLimit(req, 'admin-invite-validate', 30, 15 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many invite checks. Try again later.' });
+    const body = await readJson(req);
+    const token = typeof body?.token === 'string' ? body.token : '';
+    if (!/^[a-f0-9]{64}$/i.test(token) || !await isAdminInviteValid(token)) return sendJson(res, 400, { error: 'This admin invite is invalid or expired. Ask an admin for a new link.' });
+    return sendJson(res, 200, { valid: true });
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/admin-invite/complete') {
+    if (consumeRateLimit(req, 'admin-invite-complete', 8, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many invite attempts. Try again later.' });
+    const body = await readJson(req);
+    const token = typeof body?.token === 'string' ? body.token : '';
+    if (!/^[a-f0-9]{64}$/i.test(token)) return sendJson(res, 400, { error: 'This admin invite is invalid or expired. Ask an admin for a new link.' });
+    const fields = validAccountFields({ name: body?.name, email: body?.email, password: body?.password, role: 'admin' }, true);
+    if (!fields) return sendJson(res, 400, { error: 'Enter your name, email, and a password of at least 8 characters.' });
+    try {
+      const user = await redeemAdminInvite(token, fields);
+      await recordSystemAudit('admin invitation', 'account.admin_invite.accept', user.email, { role: user.role });
+      const safeUser = setSession(res, publicUser(user));
+      return sendJson(res, 201, { authenticated: true, user: safeUser });
+    } catch (error) {
+      const status = Number.isInteger(error?.status) ? error.status : 500;
+      return sendJson(res, status, { error: status === 409 ? error.message : status === 400 ? error.message : 'Could not create the admin account. Ask an admin for a new link.' });
+    }
+  }
   if (req.method === 'POST' && pathname === '/api/auth/register') {
     if (consumeRateLimit(req, 'register', 8, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many registration attempts. Try again later.' });
     const body = await readJson(req);
@@ -1254,6 +1342,14 @@ async function handleApi(req, res, url) {
     if (req.method === 'GET' && pathname === '/api/admin/accounts') {
       const accounts = (await readUsers()).map(publicUser).sort((a, b) => b.createdAt - a.createdAt);
       return sendJson(res, 200, { accounts });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/accounts/invite') {
+      if (consumeRateLimit(req, 'admin-invite-create', 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many admin invites. Try again later.' });
+      const appOrigin = adminInviteAppOrigin(req);
+      const invite = await createAdminInvite();
+      const url = new URL(`/admin?invite=${encodeURIComponent(invite.token)}`, appOrigin).toString();
+      await recordAudit(req, 'account.admin_invite.create', 'admin account invite', { expiresAt: invite.expiresAt });
+      return sendJson(res, 201, { url, expiresAt: invite.expiresAt });
     }
     if (req.method === 'POST' && pathname === '/api/admin/accounts') {
       if (consumeRateLimit(req, 'admin-account-create', 30, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many accounts have been created. Try again later.' });
