@@ -30,7 +30,7 @@ After `npm run build`, use `npm run preview` to preview the production build loc
 - **Account access:** customers can register at `/register` and sign in at `/account`. Public registration always creates a customer account. Sign in at `/admin` with the bootstrap credentials to create additional customer or admin accounts.
 - Admin credentials are server-only environment variables: `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Never use a `VITE_` prefix for secrets.
 
-Account records are stored in `data/users.json`; passwords must be at least 8 characters and are stored as salted scrypt hashes, never as plain text. Registration is rate-limited. Email verification and password recovery are not configured yet, so staff account passwords must be shared securely by the admin who creates them.
+Account records are stored in `data/users.json`; passwords must be at least 8 characters and are stored as salted scrypt hashes, never as plain text. Registration and password recovery requests are rate-limited. To enable email recovery, set `RESEND_API_KEY`, `PASSWORD_RESET_FROM` to a verified Resend sender, and `PUBLIC_APP_URL` to the public HTTPS app origin. Reset links are single-use and expire after 30 minutes. The bootstrap admin credentials (`ADMIN_USERNAME` and `ADMIN_PASSWORD`) are separate from account records and must be changed in the hosting provider's environment settings.
 
 Analytics keep a temporary browser-session identifier, page paths, product slugs, and timestamps. They do not store names, email addresses, IP addresses, or referrers. Activity is retained for up to 90 days. Order and account records are stored separately from anonymous browsing analytics.
 

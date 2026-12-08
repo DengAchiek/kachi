@@ -45,8 +45,14 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => void }) {
+  const initialToken = new URLSearchParams(window.location.search).get('reset') ?? '';
+  const [mode, setMode] = useState<'login' | 'request' | 'requested' | 'reset' | 'complete'>(initialToken ? 'reset' : 'login');
+  const [resetToken, setResetToken] = useState(initialToken);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -68,18 +74,114 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
     }
   }
 
+  async function requestReset(event: FormEvent) {
+    event.preventDefault();
+    setMessage('');
+    setBusy(true);
+    try {
+      const result = await apiJson<{ message: string }>('/api/auth/password-reset/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      setMessage(result.message);
+      setMode('requested');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not request a reset link.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeReset(event: FormEvent) {
+    event.preventDefault();
+    setMessage('');
+    if (newPassword !== confirmation) {
+      setMessage('The passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiJson('/api/auth/password-reset/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: resetToken, password: newPassword }),
+      });
+      setResetToken('');
+      setNewPassword('');
+      setConfirmation('');
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('reset');
+      window.history.replaceState(null, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+      setMessage('Your password has been reset. You can sign in now.');
+      setMode('complete');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not reset the password.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function backToLogin() {
+    setMode('login');
+    setMessage('');
+    setResetToken('');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('reset');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  const title = mode === 'request' || mode === 'requested' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'complete' ? 'Password updated' : 'Store access';
+  const subtitle = mode === 'request' || mode === 'requested'
+    ? 'Enter the email address linked to your account. We’ll send a reset link if it matches.'
+    : mode === 'reset'
+      ? 'Choose a new password for your KACHI account.'
+      : mode === 'complete'
+        ? 'Your account is ready to use again.'
+        : 'Sign in to view store activity, manage products, and fulfill orders.';
+
   return (
     <main className="grid min-h-[78vh] place-items-center bg-[#f6f4ef] px-5 py-12">
-      <form onSubmit={submit} className="w-full max-w-md rounded-3xl border border-[#e9e4d9] bg-white p-7 shadow-[0_24px_65px_-42px_rgba(35,29,18,.35)] sm:p-9">
+      <div className="w-full max-w-md rounded-3xl border border-[#e9e4d9] bg-white p-7 shadow-[0_24px_65px_-42px_rgba(35,29,18,.35)] sm:p-9">
         <span className="grid size-12 place-items-center rounded-2xl bg-[#f2ede1] text-[#816b3e]"><ShieldCheck size={22} /></span>
         <p className="mt-6 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9c8658]">KACHI store tools</p>
-        <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-[#211f1a]">Store access</h1>
-        <p className="mt-2 text-sm text-[#77736b]">Sign in to view store activity, manage products, and fulfill orders.</p>
-        <label className="mt-6 block text-xs font-semibold text-[#49463f]">Admin username or email<input autoComplete="username" required value={username} onChange={(event) => setUsername(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
-        <label className="mt-4 block text-xs font-semibold text-[#49463f]">Password<input autoComplete="current-password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
-        {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
-        <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
-      </form>
+        <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-[#211f1a]">{title}</h1>
+        <p className="mt-2 text-sm text-[#77736b]">{subtitle}</p>
+
+        {mode === 'login' && <form onSubmit={(event) => void submit(event)}>
+          <label className="mt-6 block text-xs font-semibold text-[#49463f]">Admin username or email<input autoComplete="username" required value={username} onChange={(event) => setUsername(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          <label className="mt-4 block text-xs font-semibold text-[#49463f]">Password<input autoComplete="current-password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+          <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
+          <button type="button" onClick={() => { setEmail(username.includes('@') ? username : ''); setMessage(''); setMode('request'); }} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Forgot password?</button>
+        </form>}
+
+        {mode === 'request' && <form onSubmit={(event) => void requestReset(event)}>
+          <label className="mt-6 block text-xs font-semibold text-[#49463f]">Team account email<input autoFocus autoComplete="email" type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          <p className="mt-2 text-xs leading-relaxed text-[#858075]">Recovery works for team accounts stored by the app. The bootstrap admin password is changed in your hosting settings.</p>
+          {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+          <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Sending…' : 'Send reset link'}</button>
+          <button type="button" onClick={backToLogin} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Back to sign in</button>
+        </form>}
+
+        {mode === 'requested' && <div>
+          <p role="status" className="mt-6 rounded-xl bg-[#f6f3eb] p-4 text-sm leading-relaxed text-[#5d5035]">{message}</p>
+          <button type="button" onClick={backToLogin} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529]">Back to sign in</button>
+        </div>}
+
+        {mode === 'reset' && <form onSubmit={(event) => void completeReset(event)}>
+          <label className="mt-6 block text-xs font-semibold text-[#49463f]">New password<input autoFocus autoComplete="new-password" type="password" required minLength={8} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          <label className="mt-4 block text-xs font-semibold text-[#49463f]">Confirm new password<input autoComplete="new-password" type="password" required minLength={8} maxLength={128} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /><span className="mt-1 block font-normal text-[#858075]">Use at least 8 characters.</span></label>
+          {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+          <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Updating…' : 'Reset password'}</button>
+          <button type="button" onClick={backToLogin} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Back to sign in</button>
+        </form>}
+
+        {mode === 'complete' && <div>
+          <p role="status" className="mt-6 rounded-xl bg-[#f6f3eb] p-4 text-sm leading-relaxed text-[#5d5035]">{message}</p>
+          <button type="button" onClick={backToLogin} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529]">Sign in</button>
+        </div>}
+      </div>
     </main>
   );
 }
@@ -129,6 +231,7 @@ export default function Admin() {
   const selected = products.find((product) => product.slug === slug) ?? products[0];
   const filtered = useMemo(() => products.filter((product) => (product.name + ' ' + product.sku).toLowerCase().includes(search.toLowerCase())), [products, search]);
 
+  const hasResetLink = new URLSearchParams(window.location.search).has('reset');
   useEffect(() => {
     void apiJson<{ authenticated: boolean; user?: { role: StaffRole; email: string } }>('/api/admin/session')
       .then((session) => {
@@ -137,13 +240,13 @@ export default function Admin() {
           setStaffEmail(session.user.email);
           setActiveSection(session.user.role === 'fulfillment' ? 'orders' : session.user.role === 'editor' ? 'products' : 'overview');
         }
-        setAuth(session.authenticated ? 'signed-in' : 'signed-out');
+        setAuth(!hasResetLink && session.authenticated ? 'signed-in' : 'signed-out');
       })
       .catch(() => setAuth('signed-out'));
     void apiJson<{ enabled: boolean; mode: string }>('/api/checkout/config')
       .then((config) => setPaypalConfig(config))
       .catch(() => setPaypalConfig({ enabled: false, mode: 'sandbox' }));
-  }, []);
+  }, [hasResetLink]);
 
   useEffect(() => { setSettingsDraft(liveSettings); }, [liveSettings]);
 

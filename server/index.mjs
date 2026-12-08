@@ -26,6 +26,7 @@ const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CATALOG_FILE = path.join(DATA_DIR, 'catalog-overrides.json');
 const ACTIVITY_FILE = path.join(DATA_DIR, 'activity.jsonl');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const PASSWORD_RESETS_FILE = path.join(DATA_DIR, 'password-resets.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'store-settings.json');
 const PROMOTIONS_FILE = path.join(DATA_DIR, 'promotions.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
@@ -37,10 +38,12 @@ const MAX_JSON_BYTES = 256 * 1024;
 const MAX_ACTIVITY_ROWS = 30000;
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const SESSION_MS = 8 * 60 * 60 * 1000;
+const PASSWORD_RESET_MS = 30 * 60 * 1000;
 const sessions = new Map();
 const rateLimits = new Map();
 const scrypt = promisify(scryptCallback);
 let accountWriteQueue = Promise.resolve();
+let passwordResetWriteQueue = Promise.resolve();
 let orderWriteQueue = Promise.resolve();
 let reviewWriteQueue = Promise.resolve();
 let paypalTokenCache = null;
@@ -51,6 +54,7 @@ await ensureDataDir(UPLOAD_DIR);
 try { await readDataFile(CATALOG_FILE); } catch { await writeDataFile(CATALOG_FILE, '{}'); }
 try { await readDataFile(ACTIVITY_FILE); } catch { await writeDataFile(ACTIVITY_FILE, ''); }
 try { await readDataFile(USERS_FILE); } catch { await writeDataFile(USERS_FILE, '[]'); }
+try { await readDataFile(PASSWORD_RESETS_FILE); } catch { await writeDataFile(PASSWORD_RESETS_FILE, '[]'); }
 try { await readDataFile(SETTINGS_FILE); } catch { await writeDataFile(SETTINGS_FILE, '{}'); }
 try { await readDataFile(PROMOTIONS_FILE); } catch { await writeDataFile(PROMOTIONS_FILE, '[]'); }
 try { await readDataFile(ORDERS_FILE); } catch { await writeDataFile(ORDERS_FILE, '[]'); }
@@ -139,6 +143,73 @@ async function writeUsers(users) {
   const temp = `${USERS_FILE}.${randomUUID()}.tmp`;
   await writeDataFile(temp, JSON.stringify(users, null, 2), { mode: 0o600 });
   await renameDataFile(temp, USERS_FILE);
+}
+
+async function readPasswordResets() {
+  try {
+    const resets = JSON.parse(await readDataFile(PASSWORD_RESETS_FILE, 'utf8'));
+    return Array.isArray(resets) ? resets : [];
+  } catch { return []; }
+}
+
+async function writePasswordResets(resets) {
+  const temp = `${PASSWORD_RESETS_FILE}.${randomUUID()}.tmp`;
+  await writeDataFile(temp, JSON.stringify(resets, null, 2), { mode: 0o600 });
+  await renameDataFile(temp, PASSWORD_RESETS_FILE);
+}
+
+function passwordRecoveryConfig() {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.PASSWORD_RESET_FROM;
+  const appUrl = process.env.PUBLIC_APP_URL;
+  if (!apiKey || !from || !appUrl) return null;
+  try {
+    const url = new URL(appUrl);
+    if (!['http:', 'https:'].includes(url.protocol) || (process.env.NODE_ENV === 'production' && url.protocol !== 'https:')) return null;
+    return { apiKey, from, appOrigin: url.origin };
+  } catch { return null; }
+}
+
+async function sendPasswordResetEmail(email, resetUrl, config) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: config.from,
+      to: [email],
+      subject: 'Reset your KACHI account password',
+      text: `Use this one-time link to reset your KACHI account password:\n\n${resetUrl}\n\nThe link expires in 30 minutes. If you did not request a reset, you can ignore this email.`,
+    }),
+  });
+  return response.ok;
+}
+
+async function issuePasswordReset(userId) {
+  const token = randomBytes(32).toString('hex');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const operation = passwordResetWriteQueue.then(async () => {
+    const now = Date.now();
+    const resets = (await readPasswordResets()).filter((entry) => entry.expiresAt > now && entry.userId !== userId);
+    resets.push({ userId, tokenHash, expiresAt: now + PASSWORD_RESET_MS });
+    await writePasswordResets(resets.slice(-1000));
+  });
+  passwordResetWriteQueue = operation.catch(() => undefined);
+  await operation;
+  return token;
+}
+
+async function consumePasswordReset(token, password) {
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const operation = passwordResetWriteQueue.then(async () => {
+    const resets = await readPasswordResets();
+    const match = resets.find((entry) => entry.tokenHash === tokenHash && entry.expiresAt > Date.now());
+    if (!match) throw Object.assign(new Error('This reset link is invalid or expired. Request a new link.'), { status: 400 });
+    const user = await resetAccountPassword(match.userId, password);
+    await writePasswordResets(resets.filter((entry) => entry.userId !== match.userId));
+    return user;
+  });
+  passwordResetWriteQueue = operation.catch(() => undefined);
+  return operation;
 }
 
 function publicUser(user) {
@@ -1102,6 +1173,41 @@ async function handleApi(req, res, url) {
     if (!user || !await passwordMatches(body?.password, user)) return sendJson(res, 401, { error: 'The email or password is incorrect.' });
     const safeUser = setSession(res, publicUser(user));
     return sendJson(res, 200, { authenticated: true, user: safeUser });
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/password-reset/request') {
+    if (consumeRateLimit(req, 'password-reset-request', 5, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many reset requests. Try again later.' });
+    const config = passwordRecoveryConfig();
+    if (!config) return sendJson(res, 503, { error: 'Email password recovery is not configured. Contact the store administrator.' });
+    const body = await readJson(req);
+    const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254) {
+      const user = (await readUsers()).find((entry) => entry.email.toLowerCase() === email && STAFF_ROLES.has(entry.role));
+      if (user) {
+        const token = await issuePasswordReset(user.id);
+        const resetUrl = new URL(`/admin?reset=${encodeURIComponent(token)}`, config.appOrigin).toString();
+        try {
+          if (!await sendPasswordResetEmail(user.email, resetUrl, config)) console.error('Password reset email delivery failed.');
+        } catch { console.error('Password reset email delivery failed.'); }
+      }
+    }
+    return sendJson(res, 200, { message: 'If an account exists for that email, a reset link has been sent.' });
+  }
+  if (req.method === 'POST' && pathname === '/api/auth/password-reset/complete') {
+    if (consumeRateLimit(req, 'password-reset-complete', 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many reset attempts. Try again later.' });
+    const body = await readJson(req);
+    const token = typeof body?.token === 'string' ? body.token : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    if (!/^[a-f0-9]{64}$/i.test(token)) return sendJson(res, 400, { error: 'This reset link is invalid or expired. Request a new link.' });
+    if (password.length < 8 || password.length > 128) return sendJson(res, 400, { error: 'Use a password between 8 and 128 characters.' });
+    try {
+      const user = await consumePasswordReset(token, password);
+      await recordSystemAudit('email recovery', 'account.password.recover', user.email, { role: user.role });
+      for (const [sessionToken, active] of sessions) if (active.user.email === user.email) sessions.delete(sessionToken);
+      return sendJson(res, 200, { updated: true });
+    } catch (error) {
+      const status = Number.isInteger(error?.status) ? error.status : 500;
+      return sendJson(res, status, { error: status === 400 ? error.message : 'The password could not be reset. Request a new link or contact the store administrator.' });
+    }
   }
   if (req.method === 'POST' && (pathname === '/api/auth/logout' || pathname === '/api/admin/logout')) {
     const token = readCookies(req).kachi_session;
