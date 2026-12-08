@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+const site = process.env.VITE_SITE_URL || 'https://www.example.com';
+const src = fs.readFileSync('src/data/products.ts', 'utf8');
+const products = [...src.matchAll(/^\s*\['([a-z0-9-]+)'/gm)].map((m) => `/product/${m[1]}`);
+const cats = [...src.matchAll(/slug:\s*'([a-z0-9-]+)'/g)].map((m) => `/collections/${m[1]}`);
+const urls = ['/', '/shop', ...cats, ...products];
+const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${site}${u}</loc></url>`).join('\n')}\n</urlset>\n`;
+fs.mkdirSync('dist', { recursive: true });
+fs.writeFileSync('dist/sitemap.xml', xml);
+console.log(`sitemap.xml written with ${urls.length} URLs`);
