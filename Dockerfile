@@ -1,11 +1,20 @@
+FROM --platform=linux/amd64 node:22-alpine AS build
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
 FROM --platform=linux/amd64 node:22-alpine
 
 RUN apk add --no-cache ca-certificates
 
 WORKDIR /app
-COPY server/index.mjs ./server/index.mjs
-COPY server/data-store.mjs ./server/data-store.mjs
-COPY cloudflare/container-start.sh ./container-start.sh
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/server ./server
+COPY --from=build /app/cloudflare/container-start.sh ./container-start.sh
 RUN chmod +x ./container-start.sh
 
 ENV NODE_ENV=production \

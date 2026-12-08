@@ -41,7 +41,7 @@ npm run build
 NODE_ENV=production HOST=0.0.0.0 npm start
 ```
 
-The Node server serves the `dist/` build, API routes, and uploaded media on port `4173` by default. Set `API_PORT` to change it. Put it behind HTTPS in production; production session cookies use the `Secure` flag. Keep the `data/` directory on persistent storage and back it up: it contains account records, catalog overrides, analytics history, and uploaded images/videos. The file store is intended for one running server instance; multiple replicas need shared storage or a database.
+The Node server serves the `dist/` build, API routes, and uploaded media on port `4173` by default. The Docker image builds the frontend before copying it into the runtime image, so it serves both the storefront and API. Set `API_PORT` to change it. Put it behind HTTPS in production; production session cookies use the `Secure` flag. Keep the `data/` directory on persistent storage and back it up: it contains account records, catalog overrides, analytics history, and uploaded images/videos. The file store is intended for one running server instance; multiple replicas need shared storage or a database.
 
 ## Deploy to Cloudflare
 
