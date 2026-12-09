@@ -2,13 +2,12 @@ import { GitCompareArrows, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Seo from '../components/Seo';
 import ProductCard from '../components/ProductCard';
-import { categories } from '../data/products';
 import { fmt } from '../lib/format';
 import { useCatalog } from '../store/catalog';
 import { useShopper } from '../store/shopper';
 
 export default function ComparePage() {
-  const { products, settings } = useCatalog();
+  const { products, categories, settings } = useCatalog();
   const { compare, toggleCompared } = useShopper();
   const selected = compare.map((slug) => products.find((product) => product.slug === slug && product.published)).filter((product) => product !== undefined);
   const additions = products.filter((product) => product.published && !compare.includes(product.slug)).slice(0, 8);

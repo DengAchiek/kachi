@@ -1,7 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, BarChart3, ClipboardList, House, ImagePlus, KeyRound, LayoutDashboard, LogOut, Menu, MessageSquareQuote, Package, RefreshCw, Save, ScrollText, Search, Settings, ShieldCheck, Store, Tag, UserRound, UsersRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { categories } from '../data/products';
 import { Promotion, StoreSettings, useCatalog } from '../store/catalog';
 import { fmt } from '../lib/format';
 
@@ -298,7 +297,7 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
 }
 
 export default function Admin() {
-  const { products, refresh, settings: liveSettings } = useCatalog();
+  const { products, categories, refresh, settings: liveSettings } = useCatalog();
   const [auth, setAuth] = useState<'checking' | 'signed-out' | 'signed-in'>('checking');
   const [staffRole, setStaffRole] = useState<StaffRole>('admin');
   const [staffEmail, setStaffEmail] = useState('');
@@ -309,6 +308,11 @@ export default function Admin() {
   const [analyticsError, setAnalyticsError] = useState('');
   const [slug, setSlug] = useState('');
   const [draft, setDraft] = useState<Draft>({ name: '', category: '', sku: '', short: '', description: '', seoTitle: '', seoDescription: '', price: '', compareAt: '', inventoryQty: '0', variants: '', features: '', image: '', images: '', imageAlt: '', video: '', inStock: true, featured: false, published: true });
+  const [creatingProduct, setCreatingProduct] = useState(false);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const [categoryDraft, setCategoryDraft] = useState({ name: '', blurb: '', color: '#cdb892', primary: false });
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [categoryNotice, setCategoryNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState('');
   const [notice, setNotice] = useState('');
@@ -384,8 +388,9 @@ export default function Admin() {
   useEffect(() => {
     if (!selected) return;
     setSlug((current) => current || selected.slug);
+    if (creatingProduct) return;
     setDraft({ name: selected.name, category: selected.category, sku: selected.sku, short: selected.short, description: selected.description, seoTitle: selected.seoTitle, seoDescription: selected.seoDescription, price: String(selected.price), compareAt: selected.compareAt === undefined ? '' : String(selected.compareAt), inventoryQty: String(selected.inventoryQty ?? (selected.inStock ? 20 : 0)), variants: selected.variants.join(', '), features: selected.features.join('\n'), image: selected.image ?? '', images: (selected.images ?? []).join('\n'), imageAlt: selected.imageAlt, video: selected.video ?? '', inStock: selected.inStock, featured: selected.featured, published: selected.published });
-  }, [selected?.slug, selected?.name, selected?.category, selected?.sku, selected?.short, selected?.description, selected?.seoTitle, selected?.seoDescription, selected?.price, selected?.compareAt, selected?.inventoryQty, selected?.variants, selected?.features, selected?.image, selected?.images?.join('|'), selected?.imageAlt, selected?.video, selected?.inStock, selected?.featured, selected?.published]);
+  }, [creatingProduct, selected?.slug, selected?.name, selected?.category, selected?.sku, selected?.short, selected?.description, selected?.seoTitle, selected?.seoDescription, selected?.price, selected?.compareAt, selected?.inventoryQty, selected?.variants, selected?.features, selected?.image, selected?.images?.join('|'), selected?.imageAlt, selected?.video, selected?.inStock, selected?.featured, selected?.published]);
 
   async function loadAnalytics() {
     setAnalyticsError('');
@@ -704,25 +709,65 @@ export default function Admin() {
     finally { setUploading(''); }
   }
 
+  function startCreatingProduct() {
+    setCreatingProduct(true);
+    setNotice('');
+    setDraft({ name: '', category: categories[0]?.slug ?? '', sku: '', short: '', description: '', seoTitle: '', seoDescription: '', price: '', compareAt: '', inventoryQty: '0', variants: 'Default', features: '', image: '', images: '', imageAlt: '', video: '', inStock: false, featured: false, published: true });
+  }
+
+  async function createCategory(event: FormEvent) {
+    event.preventDefault();
+    setSavingCategory(true);
+    setCategoryNotice('');
+    try {
+      await apiJson('/api/admin/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(categoryDraft),
+      });
+      await refresh();
+      setCategoryDraft({ name: '', blurb: '', color: '#cdb892', primary: false });
+      setCategoryNotice('Category created and added to the storefront.');
+      setShowCategoryForm(false);
+    } catch (error) {
+      setCategoryNotice(error instanceof Error ? error.message : 'Could not create the category.');
+    } finally {
+      setSavingCategory(false);
+    }
+  }
+
   async function saveProduct(event: FormEvent) {
     event.preventDefault();
-    if (!selected) return;
+    if (!creatingProduct && !selected) return;
     setSaving(true);
     setNotice('');
     try {
-      await apiJson('/api/admin/products/' + selected.slug, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: draft.name, category: draft.category, sku: draft.sku, short: draft.short, description: draft.description, seoTitle: draft.seoTitle, seoDescription: draft.seoDescription,
-          price: Number(draft.price), compareAt: draft.compareAt ? Number(draft.compareAt) : null, inventoryQty: Number(draft.inventoryQty),
-          images: draft.images.split('\n').map((value) => value.trim()).filter(Boolean),
-          variants: draft.variants.split(',').map((value) => value.trim()).filter(Boolean), features: draft.features.split('\n').map((value) => value.trim()).filter(Boolean),
-          inStock: draft.inStock, featured: draft.featured, published: draft.published, image: draft.image || null, imageAlt: draft.imageAlt, video: draft.video || null,
-        }),
-      });
-      await refresh();
-      setNotice('Product changes saved and published.');
+      const payload = {
+        name: draft.name, category: draft.category, sku: draft.sku, short: draft.short, description: draft.description, seoTitle: draft.seoTitle, seoDescription: draft.seoDescription,
+        price: Number(draft.price), compareAt: draft.compareAt ? Number(draft.compareAt) : null, inventoryQty: Number(draft.inventoryQty),
+        images: draft.images.split('\n').map((value) => value.trim()).filter(Boolean),
+        variants: draft.variants.split(',').map((value) => value.trim()).filter(Boolean), features: draft.features.split('\n').map((value) => value.trim()).filter(Boolean),
+        inStock: draft.inStock, featured: draft.featured, published: draft.published, image: draft.image || null, imageAlt: draft.imageAlt, video: draft.video || null,
+      };
+      if (creatingProduct) {
+        const result = await apiJson<{ product: { slug: string } }>('/api/admin/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        await refresh();
+        setSlug(result.product.slug);
+        setCreatingProduct(false);
+        setNotice('Product created and saved to the storefront.');
+      } else {
+        await apiJson('/api/admin/products/' + selected!.slug, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        await refresh();
+        setNotice('Product changes saved and published.');
+      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not save product.');
     } finally {
@@ -811,19 +856,19 @@ export default function Admin() {
         </section>
 
         <section id="products" aria-labelledby="products-heading" hidden={activeSection !== 'products'}>
-          <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Catalog editor</p><h2 id="products-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Products, prices &amp; media</h2><p className="mt-2 text-sm text-[#77736b]">Changes publish to the storefront when saved. Seed prices are placeholders; verify a price and inventory count before enabling checkout for a product.</p></div>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Catalog editor</p><h2 id="products-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Products, prices &amp; media</h2><p className="mt-2 max-w-2xl text-sm text-[#77736b]">Create categories and products here, then manage pricing, inventory, images and visibility.</p></div><div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs text-[#858075]">{products.length} products · {categories.length} categories</span><button type="button" onClick={() => { setCategoryNotice(''); setShowCategoryForm(true); }} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ded9ce] bg-white px-4 text-xs font-semibold text-[#514d44] transition hover:bg-[#faf8f3]"><Tag size={14} />New category</button><button type="button" onClick={() => creatingProduct ? setCreatingProduct(false) : startCreatingProduct()} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1d1c18] px-4 text-xs font-semibold text-white transition hover:bg-[#3a3529]"><Package size={14} />{creatingProduct ? 'Cancel product' : 'Create product'}</button></div></div>
           <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-            <aside className="hidden overflow-hidden rounded-2xl border border-[#e9e4d9] bg-white lg:block"><label className="block border-b border-[#eeeae2] p-3"><span className="sr-only">Search products</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a product" className="min-h-10 w-full rounded-lg bg-[#f6f4ef] px-3 text-sm outline-none focus:ring-2 focus:ring-[#d6b779]/30" /></label><div className="max-h-[660px] overflow-y-auto p-2">{filtered.map((product) => <button key={product.slug} onClick={() => setSlug(product.slug)} className={'mb-1 w-full rounded-xl px-3 py-3 text-left transition ' + (product.slug === selected?.slug ? 'bg-[#f2ede1] text-[#28251d]' : 'text-[#615d54] hover:bg-[#faf8f3]')}><span className="block text-xs font-semibold">{product.name}</span><span className="mt-1 block text-[10px] text-[#8a857a]">{categories.find((category) => category.slug === product.category)?.name}</span></button>)}</div></aside>
+            <aside className="hidden overflow-hidden rounded-2xl border border-[#e9e4d9] bg-white lg:block"><label className="block border-b border-[#eeeae2] p-3"><span className="sr-only">Search products</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a product" className="min-h-10 w-full rounded-lg bg-[#f6f4ef] px-3 text-sm outline-none focus:ring-2 focus:ring-[#d6b779]/30" /></label><div className="max-h-[660px] overflow-y-auto p-2">{filtered.map((product) => <button key={product.slug} onClick={() => { setCreatingProduct(false); setSlug(product.slug); }} className={'mb-1 w-full rounded-xl px-3 py-3 text-left transition ' + (!creatingProduct && product.slug === selected?.slug ? 'bg-[#f2ede1] text-[#28251d]' : 'text-[#615d54] hover:bg-[#faf8f3]')}><span className="block text-xs font-semibold">{product.name}</span><span className="mt-1 block text-[10px] text-[#8a857a]">{categories.find((category) => category.slug === product.category)?.name}</span></button>)}</div></aside>
             <div className="min-w-0">
-              <label className="mb-3 block lg:hidden"><span className="mb-1 block text-xs font-semibold text-[#49463f]">Select product</span><select value={selected?.slug ?? ''} onChange={(event) => setSlug(event.target.value)} className="min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm">{products.map((product) => <option key={product.slug} value={product.slug}>{product.name}</option>)}</select></label>
-              {selected && <form onSubmit={saveProduct} className="rounded-2xl border border-[#e9e4d9] bg-white p-4 sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eeeae2] pb-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9c8658]">{categories.find((category) => category.slug === selected.category)?.name} · {selected.sku}</p><h3 className="mt-1 font-heading text-xl font-semibold text-[#25231e]">{selected.name}</h3></div><span className="rounded-full bg-[#f2ede1] px-3 py-1.5 text-[10px] font-semibold text-[#746342]">{selected.published ? 'Published' : 'Draft'}</span></div>
+              {!creatingProduct && <label className="mb-3 block lg:hidden"><span className="mb-1 block text-xs font-semibold text-[#49463f]">Select product</span><select value={selected?.slug ?? ''} onChange={(event) => { setCreatingProduct(false); setSlug(event.target.value); }} className="min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm">{products.map((product) => <option key={product.slug} value={product.slug}>{product.name}</option>)}</select></label>}
+              {(selected || creatingProduct) && <form onSubmit={saveProduct} className="rounded-2xl border border-[#e9e4d9] bg-white p-4 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#eeeae2] pb-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9c8658]">{creatingProduct ? 'New catalog item' : `${categories.find((category) => category.slug === selected?.category)?.name ?? ''} · ${selected?.sku ?? ''}`}</p><h3 className="mt-1 font-heading text-xl font-semibold text-[#25231e]">{creatingProduct ? 'Create a product' : selected?.name}</h3></div><span className="rounded-full bg-[#f2ede1] px-3 py-1.5 text-[10px] font-semibold text-[#746342]">{creatingProduct ? 'New product' : selected?.published ? 'Published' : 'Draft'}</span></div>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   <label className="text-xs font-semibold text-[#49463f]">Product name<input required maxLength={120} value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
                   <label className="text-xs font-semibold text-[#49463f]">SKU<input required maxLength={80} value={draft.sku} onChange={(event) => setDraft((current) => ({ ...current, sku: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
                   <label className="text-xs font-semibold text-[#49463f]">Category<select value={draft.category} onChange={(event) => setDraft((current) => ({ ...current, category: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm font-normal outline-none focus:border-[#a48a55]">{categories.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}</select></label>
                 </div>
-                <label className="mt-4 block text-xs font-semibold text-[#49463f]">Short description<input maxLength={400} value={draft.short} onChange={(event) => setDraft((current) => ({ ...current, short: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
+                  <label className="mt-4 block text-xs font-semibold text-[#49463f]">Short description<input required maxLength={400} value={draft.short} onChange={(event) => setDraft((current) => ({ ...current, short: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
                 <label className="mt-4 block text-xs font-semibold text-[#49463f]">Product description<textarea rows={3} maxLength={8000} value={draft.description} onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))} className="mt-2 w-full rounded-xl border border-[#ded9ce] px-3 py-3 text-sm font-normal leading-relaxed outline-none focus:border-[#a48a55]" /></label>
                 <details className="mt-4 rounded-xl border border-[#eeeae2] bg-[#faf9f6] px-4 py-3"><summary className="cursor-pointer text-xs font-semibold text-[#49463f]">Search result details</summary><div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-[#49463f]">SEO title<input maxLength={160} value={draft.seoTitle} onChange={(event) => setDraft((current) => ({ ...current, seoTitle: event.target.value }))} className="mt-2 min-h-10 w-full rounded-lg border border-[#ded9ce] bg-white px-3 text-xs font-normal" /></label><label className="text-xs font-semibold text-[#49463f]">SEO description<textarea rows={2} maxLength={320} value={draft.seoDescription} onChange={(event) => setDraft((current) => ({ ...current, seoDescription: event.target.value }))} className="mt-2 w-full rounded-lg border border-[#ded9ce] bg-white px-3 py-2 text-xs font-normal" /></label></div></details>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -834,15 +879,27 @@ export default function Admin() {
                 <div className="mt-4 flex flex-wrap gap-3">{([['inStock', 'Available to buy'], ['featured', 'Feature on home'], ['published', 'Visible in store']] as const).map(([field, label]) => <label key={field} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e9e4d9] bg-[#faf9f6] px-3 text-xs font-medium text-[#514d44]"><input type="checkbox" checked={draft[field]} onChange={(event) => setDraft((current) => ({ ...current, [field]: event.target.checked }))} className="accent-[#8b713d]" />{label}</label>)}</div>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="text-xs font-semibold text-[#49463f]">Variants <span className="font-normal text-[#858075]">(separate with commas)</span><input value={draft.variants} onChange={(event) => setDraft((current) => ({ ...current, variants: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label><label className="text-xs font-semibold text-[#49463f]">Features <span className="font-normal text-[#858075]">(one per line)</span><textarea rows={2} value={draft.features} onChange={(event) => setDraft((current) => ({ ...current, features: event.target.value }))} className="mt-2 w-full rounded-xl border border-[#ded9ce] px-3 py-2 text-sm font-normal outline-none focus:border-[#a48a55]" /></label></div>
                 <div className="mt-6 grid gap-5 xl:grid-cols-2">
-                  <div className="rounded-2xl border border-[#eeeae2] bg-[#faf9f6] p-4"><h4 className="flex items-center gap-2 text-sm font-semibold text-[#343129]"><ImagePlus size={16} className="text-[#9c8658]" />Product image</h4>{draft.image && <img src={draft.image} alt={draft.imageAlt || selected.name} className="mt-3 aspect-[4/3] w-full rounded-xl bg-white object-contain" />}<label className="mt-3 block text-xs font-medium text-[#615d54]">Upload JPG, PNG or WebP<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; void upload('image', file); }} className="mt-2 block w-full text-xs file:mr-3 file:min-h-10 file:rounded-full file:border-0 file:bg-[#e9e2d2] file:px-4 file:text-xs file:font-semibold file:text-[#4e4739] hover:file:bg-[#dfd2b5]" /></label>{uploading === 'image' && <p className="mt-2 text-xs text-[#8a7447]">Uploading image…</p>}<div className="mt-4 border-t border-[#e9e4d9] pt-3"><label className="block text-xs font-semibold text-[#49463f]">Additional gallery images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { const files = event.currentTarget.files; event.currentTarget.value = ''; void uploadGallery(files); }} className="mt-2 block w-full text-xs" /></label><p className="mt-1 text-[10px] text-[#858075]">Up to 8 additional images. The first image is the cover.</p>{uploading === 'gallery' && <p className="mt-2 text-xs text-[#8a7447]">Uploading gallery…</p>}{draft.images && <div className="mt-3 grid grid-cols-4 gap-2">{draft.images.split('\n').filter(Boolean).map((image, index) => <div key={image} className="relative overflow-hidden rounded-lg border border-[#e9e4d9]"><img src={image} alt={`Gallery image ${index + 1}`} className="aspect-square w-full object-cover" /><button type="button" aria-label={`Remove gallery image ${index + 1}`} onClick={() => setDraft((current) => ({ ...current, images: current.images.split('\n').filter((entry) => entry && entry !== image).join('\n') }))} className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-white text-sm font-bold text-red-700 shadow">×</button></div>)}</div>}</div>{draft.image && <button type="button" onClick={() => setDraft((current) => ({ ...current, image: '' }))} className="mt-3 text-xs font-semibold text-red-700 underline underline-offset-4">Remove image</button>}<label className="mt-4 block text-xs font-medium text-[#615d54]">Image description<input value={draft.imageAlt} onChange={(event) => setDraft((current) => ({ ...current, imageAlt: event.target.value }))} maxLength={240} className="mt-2 min-h-10 w-full rounded-lg border border-[#ded9ce] bg-white px-3 text-sm outline-none focus:border-[#a48a55]" /></label></div>
+                  <div className="rounded-2xl border border-[#eeeae2] bg-[#faf9f6] p-4"><h4 className="flex items-center gap-2 text-sm font-semibold text-[#343129]"><ImagePlus size={16} className="text-[#9c8658]" />Product image</h4>{draft.image && <img src={draft.image} alt={draft.imageAlt || draft.name || 'New product'} className="mt-3 aspect-[4/3] w-full rounded-xl bg-white object-contain" />}<label className="mt-3 block text-xs font-medium text-[#615d54]">Upload JPG, PNG or WebP<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; void upload('image', file); }} className="mt-2 block w-full text-xs file:mr-3 file:min-h-10 file:rounded-full file:border-0 file:bg-[#e9e2d2] file:px-4 file:text-xs file:font-semibold file:text-[#4e4739] hover:file:bg-[#dfd2b5]" /></label>{uploading === 'image' && <p className="mt-2 text-xs text-[#8a7447]">Uploading image…</p>}<div className="mt-4 border-t border-[#e9e4d9] pt-3"><label className="block text-xs font-semibold text-[#49463f]">Additional gallery images<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => { const files = event.currentTarget.files; event.currentTarget.value = ''; void uploadGallery(files); }} className="mt-2 block w-full text-xs" /></label><p className="mt-1 text-[10px] text-[#858075]">Up to 8 additional images. The first image is the cover.</p>{uploading === 'gallery' && <p className="mt-2 text-xs text-[#8a7447]">Uploading gallery…</p>}{draft.images && <div className="mt-3 grid grid-cols-4 gap-2">{draft.images.split('\n').filter(Boolean).map((image, index) => <div key={image} className="relative overflow-hidden rounded-lg border border-[#e9e4d9]"><img src={image} alt={`Gallery image ${index + 1}`} className="aspect-square w-full object-cover" /><button type="button" aria-label={`Remove gallery image ${index + 1}`} onClick={() => setDraft((current) => ({ ...current, images: current.images.split('\n').filter((entry) => entry && entry !== image).join('\n') }))} className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-white text-sm font-bold text-red-700 shadow">×</button></div>)}</div>}</div>{draft.image && <button type="button" onClick={() => setDraft((current) => ({ ...current, image: '' }))} className="mt-3 text-xs font-semibold text-red-700 underline underline-offset-4">Remove image</button>}<label className="mt-4 block text-xs font-medium text-[#615d54]">Image description<input value={draft.imageAlt} onChange={(event) => setDraft((current) => ({ ...current, imageAlt: event.target.value }))} maxLength={240} className="mt-2 min-h-10 w-full rounded-lg border border-[#ded9ce] bg-white px-3 text-sm outline-none focus:border-[#a48a55]" /></label></div>
                   <div className="rounded-2xl border border-[#eeeae2] bg-[#faf9f6] p-4"><h4 className="flex items-center gap-2 text-sm font-semibold text-[#343129]"><Video size={16} className="text-[#9c8658]" />Product video</h4>{draft.video && <video src={draft.video} controls preload="metadata" className="mt-3 aspect-video w-full rounded-xl bg-black" />}<label className="mt-3 block text-xs font-medium text-[#615d54]">Upload MP4 or WebM · up to 50 MB<input type="file" accept="video/mp4,video/webm" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; void upload('video', file); }} className="mt-2 block w-full text-xs file:mr-3 file:min-h-10 file:rounded-full file:border-0 file:bg-[#e9e2d2] file:px-4 file:text-xs file:font-semibold file:text-[#4e4739] hover:file:bg-[#dfd2b5]" /></label>{uploading === 'video' && <p className="mt-2 text-xs text-[#8a7447]">Uploading video…</p>}{draft.video && <button type="button" onClick={() => setDraft((current) => ({ ...current, video: '' }))} className="mt-3 text-xs font-semibold text-red-700 underline underline-offset-4">Remove video</button>}<p className="mt-4 text-xs leading-relaxed text-[#858075]">Videos appear on the product detail page after you save.</p></div>
                 </div>
                 {notice && <p role="status" className="mt-4 rounded-xl bg-[#f6f3eb] p-3 text-sm text-[#5d5035]">{notice}</p>}
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3"><p className="text-[11px] text-[#858075]">All changes are stored on this server.</p><button disabled={saving || Boolean(uploading)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-50"><Save size={15} />{saving ? 'Saving…' : 'Save product'}</button></div>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3"><p className="text-[11px] text-[#858075]">All changes are stored on this server.</p><button disabled={saving || Boolean(uploading)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-50"><Save size={15} />{saving ? (creatingProduct ? 'Creating…' : 'Saving…') : creatingProduct ? 'Create product' : 'Save product'}</button></div>
               </form>}
             </div>
           </div>
+          {categoryNotice && !showCategoryForm && <p role="status" className="mt-4 rounded-xl bg-[#f6f3eb] p-3 text-sm text-[#5d5035]">{categoryNotice}</p>}
         </section>
+
+        {showCategoryForm && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingCategory) setShowCategoryForm(false); }}>
+          <form role="dialog" aria-modal="true" aria-labelledby="create-category-heading" onSubmit={(event) => void createCategory(event)} className="w-full max-w-lg rounded-2xl border border-[#e9e4d9] bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-start justify-between gap-3"><div><span className="grid size-10 place-items-center rounded-xl bg-[#f2ede1] text-[#816b3e]"><Tag size={18} /></span><h3 id="create-category-heading" className="mt-4 font-heading text-xl font-semibold text-[#25231e]">Create a category</h3><p className="mt-1 text-sm text-[#77736b]">A new collection will appear in the shop navigation and category filters.</p></div><button type="button" aria-label="Close category form" onClick={() => setShowCategoryForm(false)} className="grid size-9 place-items-center rounded-full text-[#77736b] hover:bg-[#f5f3ef]"><X size={17} /></button></div>
+            <label className="mt-5 block text-xs font-semibold text-[#49463f]">Category name<input required maxLength={80} autoFocus value={categoryDraft.name} onChange={(event) => setCategoryDraft((current) => ({ ...current, name: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
+            <label className="mt-3 block text-xs font-semibold text-[#49463f]">Short description<textarea rows={2} maxLength={240} value={categoryDraft.blurb} onChange={(event) => setCategoryDraft((current) => ({ ...current, blurb: event.target.value }))} className="mt-2 w-full rounded-xl border border-[#ded9ce] px-3 py-2 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
+            <div className="mt-3 flex items-center gap-3"><label className="text-xs font-semibold text-[#49463f]">Category color<input aria-label="Category color" type="color" value={categoryDraft.color} onChange={(event) => setCategoryDraft((current) => ({ ...current, color: event.target.value }))} className="mt-2 block h-10 w-16 cursor-pointer rounded-lg border border-[#ded9ce] bg-white p-1" /></label><label className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e9e4d9] bg-[#faf9f6] px-3 text-xs font-medium text-[#514d44]"><input type="checkbox" checked={categoryDraft.primary} onChange={(event) => setCategoryDraft((current) => ({ ...current, primary: event.target.checked }))} className="accent-[#8b713d]" />Highlight on homepage</label></div>
+            {categoryNotice && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{categoryNotice}</p>}
+            <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={savingCategory} onClick={() => setShowCategoryForm(false)} className="min-h-10 rounded-full border border-[#ded9ce] px-4 text-xs font-semibold text-[#514d44] disabled:opacity-50">Cancel</button><button type="submit" disabled={savingCategory} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1d1c18] px-4 text-xs font-semibold text-white disabled:opacity-50"><Tag size={14} />{savingCategory ? 'Creating…' : 'Create category'}</button></div>
+          </form>
+        </div>}
 
         <section id="orders" aria-labelledby="orders-heading" hidden={activeSection !== 'orders'}>
           <div className="mb-6"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Sales and fulfillment</p><h2 id="orders-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Orders</h2><p className="mt-2 text-sm text-[#77736b]">Review PayPal payment state, move orders through fulfillment, and add tracking.</p></div>

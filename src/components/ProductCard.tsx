@@ -1,11 +1,12 @@
 import { GitCompareArrows, Heart } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import CategoryArtwork from './CategoryArtwork';
-import { categories, Product } from '../data/products';
+import { Product } from '../data/products';
 import { fmt } from '../lib/format';
 import { useCatalog } from '../store/catalog';
 import { useShopper } from '../store/shopper';
 export function ProductImage({ p, className = '', loading = 'lazy' }: { p: Product; className?: string; loading?: 'eager' | 'lazy' }) {
+  const { categories } = useCatalog();
   const category = categories.find((c) => c.slug === p.category);
   const image = p.image ?? p.images?.[0];
   if (image) return <img src={image} alt={p.imageAlt} loading={loading} decoding="async" className={`object-cover ${className}`} />;
@@ -19,7 +20,7 @@ export function ProductImage({ p, className = '', loading = 'lazy' }: { p: Produ
   </div>;
 }
 export default function ProductCard({ p }: { p: Product }) {
-  const { settings } = useCatalog();
+  const { settings, categories } = useCatalog();
   const { isSaved, isCompared, toggleSaved, toggleCompared, compare } = useShopper();
   const saved = isSaved(p.slug);
   const compared = isCompared(p.slug);

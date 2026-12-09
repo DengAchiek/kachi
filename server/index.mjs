@@ -24,6 +24,7 @@ loadEnv();
 const DATA_DIR = path.resolve(process.env.KACHI_DATA_DIR || path.join(ROOT, 'data'));
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CATALOG_FILE = path.join(DATA_DIR, 'catalog-overrides.json');
+const CATALOG_CONTENT_FILE = path.join(DATA_DIR, 'catalog-content.json');
 const ACTIVITY_FILE = path.join(DATA_DIR, 'activity.jsonl');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const PASSWORD_RESETS_FILE = path.join(DATA_DIR, 'password-resets.json');
@@ -49,12 +50,17 @@ let passwordResetWriteQueue = Promise.resolve();
 let adminInviteWriteQueue = Promise.resolve();
 let orderWriteQueue = Promise.resolve();
 let reviewWriteQueue = Promise.resolve();
+let catalogContentWriteQueue = Promise.resolve();
 let paypalTokenCache = null;
 const STAFF_ROLES = new Set(['admin', 'editor', 'analyst', 'fulfillment']);
 const PAYPAL_CHECKOUT_CURRENCIES = new Set(['AUD', 'CAD', 'EUR', 'GBP', 'USD']);
+const BUILTIN_CATEGORY_SLUGS = new Set(['beauty-personal-care', 'pet-essentials', 'home-kitchen', 'travel-organization', 'tech-everyday-accessories']);
+const BUILTIN_PRODUCT_SLUGS = new Set(['heatless-hair-curler-set', 'silicone-scalp-massager', 'makeup-organizer', 'facial-headband-wristband-set', 'reusable-pet-hair-remover', 'dog-grooming-brush', 'portable-pet-water-bottle', 'silicone-pet-feeding-mat', 'manual-vegetable-chopper', 'oil-dispenser', 'reusable-cleaning-tool', 'travel-packing-cube-set', 'toiletry-organizer', 'adjustable-phone-stand', 'laptop-stand']);
+const BUILTIN_SKUS = new Set(Array.from({ length: 15 }, (_, index) => `KCH-${String(index + 1).padStart(3, '0')}`));
 
 await ensureDataDir(UPLOAD_DIR);
 try { await readDataFile(CATALOG_FILE); } catch { await writeDataFile(CATALOG_FILE, '{}'); }
+try { await readDataFile(CATALOG_CONTENT_FILE); } catch { await writeDataFile(CATALOG_CONTENT_FILE, '{"categories":[],"products":[]}'); }
 try { await readDataFile(ACTIVITY_FILE); } catch { await writeDataFile(ACTIVITY_FILE, ''); }
 try { await readDataFile(USERS_FILE); } catch { await writeDataFile(USERS_FILE, '[]'); }
 try { await readDataFile(PASSWORD_RESETS_FILE); } catch { await writeDataFile(PASSWORD_RESETS_FILE, '[]'); }
@@ -382,6 +388,28 @@ async function writeCatalog(catalog) {
   await renameDataFile(temp, CATALOG_FILE);
 }
 
+async function readCatalogContent() {
+  const value = await readJsonFile(CATALOG_CONTENT_FILE, { categories: [], products: [] });
+  return {
+    categories: value && Array.isArray(value.categories) ? value.categories : [],
+    products: value && Array.isArray(value.products) ? value.products : [],
+  };
+}
+
+async function writeCatalogContent(content) {
+  await writeJsonFile(CATALOG_CONTENT_FILE, content);
+}
+
+async function readEffectiveCatalog() {
+  const [overrides, content] = await Promise.all([readCatalog(), readCatalogContent()]);
+  const catalog = { ...overrides };
+  for (const product of content.products) {
+    if (!product || typeof product.slug !== 'string') continue;
+    catalog[product.slug] = { ...product, ...(overrides[product.slug] ?? {}) };
+  }
+  return catalog;
+}
+
 async function readJsonFile(filepath, fallback) {
   try { return JSON.parse(await readDataFile(filepath, 'utf8')); }
   catch { return fallback; }
@@ -462,6 +490,12 @@ async function withAccountLock(task) {
 async function withReviewLock(task) {
   const operation = reviewWriteQueue.then(task);
   reviewWriteQueue = operation.catch(() => undefined);
+  return operation;
+}
+
+async function withCatalogContentLock(task) {
+  const operation = catalogContentWriteQueue.then(task);
+  catalogContentWriteQueue = operation.catch(() => undefined);
   return operation;
 }
 
@@ -569,7 +603,7 @@ function activePromotion(promotions, code, subtotal) {
 async function calculateCheckout(body, user, options = {}) {
   if (!Array.isArray(body?.lines) || body.lines.length < 1 || body.lines.length > 30) throw Object.assign(new Error('Your bag is empty or contains too many items.'), { status: 400 });
   const address = validateCheckoutAddress(body.address, options.requireAddress !== false);
-  const [catalog, settings, promotions, orders] = await Promise.all([readCatalog(), readStoreSettings(), readPromotions(), readOrders()]);
+  const [catalog, settings, promotions, orders] = await Promise.all([readEffectiveCatalog(), readStoreSettings(), readPromotions(), readOrders()]);
   if (!settings.shipping.configured && !settings.shipping.zones?.length) throw Object.assign(new Error('Shipping rates are not ready yet. Contact the store or check back later.'), { status: 409 });
   const reserved = new Map();
   const reservationCutoff = Date.now() - 30 * 60 * 1000;
@@ -628,14 +662,14 @@ function orderPublicFields(order) {
 
 async function applyPaidOrder(order) {
   if (order.inventoryApplied) return order;
-  const catalog = await readCatalog();
+  const [catalog, overrides] = await Promise.all([readEffectiveCatalog(), readCatalog()]);
   for (const item of order.items) {
     const product = catalog[item.slug];
     if (!product) continue;
     const inventoryQty = Math.max(0, Number(product.inventoryQty ?? 0) - Number(item.quantity));
-    catalog[item.slug] = { ...product, inventoryQty, inStock: inventoryQty > 0 };
+    overrides[item.slug] = { ...(overrides[item.slug] ?? {}), inventoryQty, inStock: inventoryQty > 0 };
   }
-  await writeCatalog(catalog);
+  await writeCatalog(overrides);
   if (order.promotionCode) {
     const promotions = await readPromotions();
     const index = promotions.findIndex((promotion) => promotion.code === order.promotionCode);
@@ -668,6 +702,10 @@ async function readAudit() {
 
 function isUploadUrl(value) {
   return typeof value === 'string' && value.startsWith('/uploads/') && !value.includes('..');
+}
+
+function catalogSlug(value) {
+  return String(value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100).replace(/-+$/g, '');
 }
 
 function validStoreLink(value) {
@@ -1193,6 +1231,9 @@ async function handleApi(req, res, url) {
   if (req.method === 'GET' && pathname === '/api/catalog-overrides') {
     return sendJson(res, 200, await readCatalog());
   }
+  if (req.method === 'GET' && pathname === '/api/catalog-content') {
+    return sendJson(res, 200, await readCatalogContent());
+  }
   if (req.method === 'GET' && pathname === '/api/storefront') {
     const promotions = await readPromotions();
     const now = Date.now();
@@ -1333,7 +1374,8 @@ async function handleApi(req, res, url) {
     if (pathname.startsWith('/api/admin/accounts') && !hasRole(session, ['admin'])) return sendJson(res, 403, { error: 'Only admins can manage accounts.' });
     if (['/api/admin/analytics', '/api/admin/analytics.csv'].includes(pathname) && !hasRole(session, ['admin', 'analyst'])) return sendJson(res, 403, { error: 'Your account cannot view analytics.' });
     if (pathname.startsWith('/api/admin/reviews') && !hasRole(session, ['admin', 'editor'])) return sendJson(res, 403, { error: 'Your account cannot moderate product reviews.' });
-    if (pathname.startsWith('/api/admin/products/') && !hasRole(session, ['admin', 'editor'])) return sendJson(res, 403, { error: 'Your account cannot edit products.' });
+    if ((pathname === '/api/admin/products' || pathname.startsWith('/api/admin/products/')) && !hasRole(session, ['admin', 'editor'])) return sendJson(res, 403, { error: 'Your account cannot edit products.' });
+    if (pathname.startsWith('/api/admin/categories') && !hasRole(session, ['admin', 'editor'])) return sendJson(res, 403, { error: 'Your account cannot edit categories.' });
     if (pathname === '/api/admin/upload' && !hasRole(session, ['admin', 'editor'])) return sendJson(res, 403, { error: 'Your account cannot upload media.' });
     if (pathname === '/api/admin/settings' && req.method !== 'GET' && !hasRole(session, ['admin', 'editor'])) return sendJson(res, 403, { error: 'Your account cannot edit store settings.' });
     if (pathname === '/api/admin/promotions' && req.method !== 'GET' && !hasRole(session, ['admin', 'editor'])) return sendJson(res, 403, { error: 'Your account cannot edit promotions.' });
@@ -1536,6 +1578,86 @@ async function handleApi(req, res, url) {
       ].join('\r\n');
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="kachi-activity-${days}-days.csv"`, 'Cache-Control': 'no-store' });
       return res.end(csv);
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/categories') {
+      if (consumeRateLimit(req, 'catalog-category-create', 30, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many categories created. Try again later.' });
+      const body = await readJson(req);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Enter valid category details.' });
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const blurb = typeof body.blurb === 'string' ? body.blurb.trim() : '';
+      const slug = catalogSlug(body.slug || name);
+      const color = body.color === undefined ? '#cdb892' : body.color;
+      const primary = body.primary === undefined ? false : body.primary;
+      if (!name || name.length > 80 || !slug || slug.length > 100 || (body.slug && !/^[a-z0-9-]{1,100}$/.test(body.slug)) || blurb.length > 240 || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) || typeof primary !== 'boolean') {
+        return sendJson(res, 400, { error: 'Enter a category name, short description, and valid color.' });
+      }
+      const category = await withCatalogContentLock(async () => {
+        const content = await readCatalogContent();
+        if (BUILTIN_CATEGORY_SLUGS.has(slug) || content.categories.some((entry) => entry.slug === slug)) return null;
+        const created = { slug, name, blurb, color, primary };
+        await writeCatalogContent({ ...content, categories: [...content.categories, created] });
+        if (primary) {
+          const settings = await readStoreSettings();
+          const featuredCategories = [...new Set([...(settings.homepage?.featuredCategories ?? []), slug])];
+          await writeJsonFile(SETTINGS_FILE, { ...settings, homepage: { ...settings.homepage, featuredCategories } });
+        }
+        return created;
+      });
+      if (!category) return sendJson(res, 409, { error: 'A category with that name already exists. Choose a different name.' });
+      await recordAudit(req, 'category.create', category.slug, { name: category.name });
+      return sendJson(res, 201, { category });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/products') {
+      if (consumeRateLimit(req, 'catalog-product-create', 60, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many products created. Try again later.' });
+      const body = await readJson(req);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { error: 'Enter valid product details.' });
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const sku = typeof body.sku === 'string' ? body.sku.trim() : '';
+      const categorySlug = typeof body.category === 'string' ? body.category.trim() : '';
+      const short = typeof body.short === 'string' ? body.short.trim() : '';
+      const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim() : short;
+      const price = Number(body.price);
+      const inventoryQty = Number(body.inventoryQty);
+      const slug = catalogSlug(name);
+      const image = body.image === null || body.image === '' || body.image === undefined ? undefined : body.image;
+      const video = body.video === null || body.video === '' || body.video === undefined ? undefined : body.video;
+      const images = body.images === undefined ? [] : body.images;
+      const variants = body.variants === undefined ? ['Default'] : body.variants;
+      const features = body.features === undefined ? [] : body.features;
+      const keywords = body.keywords === undefined ? [name.toLowerCase()] : body.keywords;
+      const compareAt = body.compareAt === null || body.compareAt === '' || body.compareAt === undefined ? undefined : Number(body.compareAt);
+      const seoTitle = typeof body.seoTitle === 'string' && body.seoTitle.trim() ? body.seoTitle.trim() : `${name} | KACHI`;
+      const seoDescription = typeof body.seoDescription === 'string' && body.seoDescription.trim() ? body.seoDescription.trim() : short;
+      const imageAlt = typeof body.imageAlt === 'string' ? body.imageAlt.trim() : `${name} product photo`;
+      const inStock = body.inStock === undefined ? inventoryQty > 0 : body.inStock;
+      const featured = body.featured === undefined ? false : body.featured;
+      const published = body.published === undefined ? true : body.published;
+      if (!name || name.length > 120 || !slug || !sku || sku.length > 80 || !/^[a-z0-9-]{1,100}$/.test(categorySlug) || !short || short.length > 400 || description.length > 8000 || !Number.isFinite(price) || price < 0 || price > 1000000 || !Number.isInteger(inventoryQty) || inventoryQty < 0 || inventoryQty > 1000000 || (compareAt !== undefined && (!Number.isFinite(compareAt) || compareAt < 0 || compareAt > 1000000)) || !Array.isArray(variants) || variants.length < 1 || variants.length > 50 || variants.some((value) => typeof value !== 'string' || value.length > 240) || variants.every((value) => !value.trim()) || !Array.isArray(features) || features.length > 50 || features.some((value) => typeof value !== 'string' || value.length > 240) || !Array.isArray(keywords) || keywords.length > 50 || keywords.some((value) => typeof value !== 'string' || value.length > 240) || !Array.isArray(images) || images.length > 8 || images.some((value) => !isUploadUrl(value)) || (image !== undefined && !isUploadUrl(image)) || (video !== undefined && !isUploadUrl(video)) || imageAlt.length > 240 || seoTitle.length > 160 || seoDescription.length > 320 || typeof inStock !== 'boolean' || typeof featured !== 'boolean' || typeof published !== 'boolean') {
+        return sendJson(res, 400, { error: 'Check the product name, SKU, category, description, price, inventory, and uploaded media.' });
+      }
+      const result = await withCatalogContentLock(async () => {
+        const content = await readCatalogContent();
+        const catalog = await readCatalog();
+        const categories = [...BUILTIN_CATEGORY_SLUGS, ...content.categories.map((entry) => entry.slug)];
+        if (!categories.includes(categorySlug)) return { error: 'Choose an existing category before saving this product.', status: 400 };
+        if (BUILTIN_PRODUCT_SLUGS.has(slug) || content.products.some((entry) => entry.slug === slug) || Object.hasOwn(catalog, slug)) return { error: 'A product with that name already exists. Choose a different name.', status: 409 };
+        const normalizedSku = sku.toLowerCase();
+        if (BUILTIN_SKUS.has(sku.toUpperCase()) || content.products.some((entry) => String(entry.sku).toLowerCase() === normalizedSku)) return { error: 'That SKU is already in use. Enter a unique SKU.', status: 409 };
+        const settings = await readStoreSettings();
+        const product = {
+          slug, name, category: categorySlug, short, description, features: features.map((value) => value.trim()).filter(Boolean),
+          price: Math.round(price * 100) / 100, priceVerified: price > 0, ...(compareAt === undefined ? {} : { compareAt: Math.round(compareAt * 100) / 100 }),
+          sku, variants: variants.map((value) => value.trim()).filter(Boolean), inStock, inventoryQty,
+          specs: [], shipping: 'Delivery estimates by destination appear here once shipping rates are configured.', returns: settings.returnsPolicy,
+          seoTitle, seoDescription, keywords: keywords.map((value) => value.trim()).filter(Boolean), featured, published,
+          ...(image === undefined ? {} : { image }), images: [...new Set(images)], imageAlt: imageAlt || `${name} product photo`, ...(video === undefined ? {} : { video }),
+        };
+        await writeCatalogContent({ ...content, products: [...content.products, product] });
+        return { product };
+      });
+      if ('error' in result) return sendJson(res, result.status, { error: result.error });
+      await recordAudit(req, 'product.create', result.product.slug, { name: result.product.name, category: result.product.category });
+      return sendJson(res, 201, { product: result.product });
     }
     if (req.method === 'POST' && pathname === '/api/admin/upload') return uploadMedia(req, res, url);
     const productMatch = pathname.match(/^\/api\/admin\/products\/([a-z0-9-]{1,100})$/);
