@@ -48,12 +48,13 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
   const initialParams = new URLSearchParams(window.location.search);
   const initialToken = initialParams.get('reset') ?? '';
   const initialInvite = initialParams.get('invite') ?? '';
-  const [mode, setMode] = useState<'login' | 'request' | 'requested' | 'reset' | 'complete' | 'invite-checking' | 'invite' | 'invite-invalid'>(initialInvite ? 'invite-checking' : initialToken ? 'reset' : 'login');
+  const [mode, setMode] = useState<'login' | 'request' | 'requested' | 'reset' | 'complete' | 'invite-entry' | 'invite-checking' | 'invite' | 'invite-invalid'>(initialInvite ? 'invite-checking' : initialToken ? 'reset' : 'login');
   const [resetToken, setResetToken] = useState(initialToken);
   const [adminInviteToken, setAdminInviteToken] = useState(initialInvite);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
+  const [inviteInput, setInviteInput] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitePassword, setInvitePassword] = useState('');
@@ -97,6 +98,26 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
     } finally {
       setBusy(false);
     }
+  }
+
+  function continueWithAdminInvite(event: FormEvent) {
+    event.preventDefault();
+    const value = inviteInput.trim();
+    let token = value;
+    try {
+      token = new URL(value).searchParams.get('invite') ?? value;
+    } catch { /* The user may paste the token itself. */ }
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      setMessage('Paste a valid one-time admin invite link or token.');
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('reset');
+    url.searchParams.set('invite', token);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    setMessage('');
+    setAdminInviteToken(token);
+    setMode('invite-checking');
   }
 
   async function requestReset(event: FormEvent) {
@@ -178,15 +199,18 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
     setMessage('');
     setResetToken('');
     setAdminInviteToken('');
+    setInviteInput('');
     const url = new URL(window.location.href);
     url.searchParams.delete('reset');
     url.searchParams.delete('invite');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
-  const title = mode === 'invite' || mode === 'invite-checking' ? 'Create your admin account' : mode === 'invite-invalid' ? 'Invite link unavailable' : mode === 'request' || mode === 'requested' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'complete' ? 'Password updated' : 'Store access';
+  const title = mode === 'invite' || mode === 'invite-checking' ? 'Create your admin account' : mode === 'invite-entry' ? 'Use your admin invite' : mode === 'invite-invalid' ? 'Invite link unavailable' : mode === 'request' || mode === 'requested' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'complete' ? 'Password updated' : 'Store access';
   const subtitle = mode === 'invite' || mode === 'invite-checking'
     ? 'This one-time invitation creates a KACHI store administrator account.'
+    : mode === 'invite-entry'
+      ? 'Paste the one-time link from your store administrator to create your account.'
     : mode === 'invite-invalid'
       ? 'Ask the store administrator to generate a new invite link.'
       : mode === 'request' || mode === 'requested'
@@ -211,6 +235,15 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
           {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
           <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
           <button type="button" onClick={() => { setEmail(username.includes('@') ? username : ''); setMessage(''); setMode('request'); }} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Forgot password?</button>
+          <button type="button" onClick={() => { setMessage(''); setMode('invite-entry'); }} className="mt-3 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Create admin account with an invite</button>
+        </form>}
+
+        {mode === 'invite-entry' && <form onSubmit={(event) => void continueWithAdminInvite(event)}>
+          <label className="mt-6 block text-xs font-semibold text-[#49463f]">One-time admin invite<input autoFocus autoComplete="off" required value={inviteInput} onChange={(event) => setInviteInput(event.target.value)} placeholder="Paste invite link or token" className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          <p className="mt-2 text-xs leading-relaxed text-[#858075]">Ask a signed-in admin to generate an invite from the Accounts panel.</p>
+          {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
+          <button className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529]">Continue</button>
+          <button type="button" onClick={backToLogin} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Back to sign in</button>
         </form>}
 
         {mode === 'invite-checking' && <p role="status" className="mt-6 rounded-xl bg-[#f6f3eb] p-4 text-sm text-[#5d5035]">Checking your invitation…</p>}
