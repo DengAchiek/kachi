@@ -47,7 +47,7 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => void }) {
   const initialParams = new URLSearchParams(window.location.search);
   const initialToken = initialParams.get('reset') ?? '';
-  const initialInvite = initialParams.get('invite') ?? '';
+  const initialInvite = initialParams.get('register') ?? initialParams.get('invite') ?? '';
   const [mode, setMode] = useState<'login' | 'request' | 'requested' | 'reset' | 'complete' | 'invite-entry' | 'invite-checking' | 'invite' | 'invite-invalid'>(initialInvite ? 'invite-checking' : initialToken ? 'reset' : 'login');
   const [resetToken, setResetToken] = useState(initialToken);
   const [adminInviteToken, setAdminInviteToken] = useState(initialInvite);
@@ -105,15 +105,16 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
     const value = inviteInput.trim();
     let token = value;
     try {
-      token = new URL(value).searchParams.get('invite') ?? value;
+      token = new URL(value).searchParams.get('register') ?? new URL(value).searchParams.get('invite') ?? value;
     } catch { /* The user may paste the token itself. */ }
     if (!/^[a-f0-9]{64}$/i.test(token)) {
-      setMessage('Paste a valid one-time admin invite link or token.');
+      setMessage('Paste a valid temporary admin registration link or token.');
       return;
     }
     const url = new URL(window.location.href);
     url.searchParams.delete('reset');
-    url.searchParams.set('invite', token);
+    url.searchParams.delete('invite');
+    url.searchParams.set('register', token);
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     setMessage('');
     setAdminInviteToken(token);
@@ -185,6 +186,7 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
       setAdminInviteToken('');
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete('invite');
+      cleanUrl.searchParams.delete('register');
       window.history.replaceState(null, '', `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
       onSuccess(result.user.role, result.user.email);
     } catch (error) {
@@ -203,16 +205,17 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
     const url = new URL(window.location.href);
     url.searchParams.delete('reset');
     url.searchParams.delete('invite');
+    url.searchParams.delete('register');
     window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
-  const title = mode === 'invite' || mode === 'invite-checking' ? 'Create your admin account' : mode === 'invite-entry' ? 'Use your admin invite' : mode === 'invite-invalid' ? 'Invite link unavailable' : mode === 'request' || mode === 'requested' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'complete' ? 'Password updated' : 'Store access';
+  const title = mode === 'invite' || mode === 'invite-checking' ? 'Create your admin account' : mode === 'invite-entry' ? 'Admin account registration' : mode === 'invite-invalid' ? 'Registration link unavailable' : mode === 'request' || mode === 'requested' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'complete' ? 'Password updated' : 'Store access';
   const subtitle = mode === 'invite' || mode === 'invite-checking'
     ? 'This one-time invitation creates a KACHI store administrator account.'
     : mode === 'invite-entry'
       ? 'Paste the one-time link from your store administrator to create your account.'
     : mode === 'invite-invalid'
-      ? 'Ask the store administrator to generate a new invite link.'
+      ? 'Ask the store administrator to generate a new temporary registration link.'
       : mode === 'request' || mode === 'requested'
         ? 'Enter the email address linked to your account. We’ll send a reset link if it matches.'
         : mode === 'reset'
@@ -235,18 +238,18 @@ function Login({ onSuccess }: { onSuccess: (role: StaffRole, email: string) => v
           {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
           <button disabled={busy} className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
           <button type="button" onClick={() => { setEmail(username.includes('@') ? username : ''); setMessage(''); setMode('request'); }} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Forgot password?</button>
-          <button type="button" onClick={() => { setMessage(''); setMode('invite-entry'); }} className="mt-3 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Create admin account with an invite</button>
+          <button type="button" onClick={() => { setMessage(''); setMode('invite-entry'); }} className="mt-3 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Create admin account with a temporary link</button>
         </form>}
 
         {mode === 'invite-entry' && <form onSubmit={(event) => void continueWithAdminInvite(event)}>
-          <label className="mt-6 block text-xs font-semibold text-[#49463f]">One-time admin invite<input autoFocus autoComplete="off" required value={inviteInput} onChange={(event) => setInviteInput(event.target.value)} placeholder="Paste invite link or token" className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
-          <p className="mt-2 text-xs leading-relaxed text-[#858075]">Ask a signed-in admin to generate an invite from the Accounts panel.</p>
+          <label className="mt-6 block text-xs font-semibold text-[#49463f]">Temporary registration link<input autoFocus autoComplete="off" required value={inviteInput} onChange={(event) => setInviteInput(event.target.value)} placeholder="Paste registration link or token" className="mt-2 min-h-12 w-full rounded-xl border border-[#ded9ce] px-4 text-sm font-normal outline-none focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
+          <p className="mt-2 text-xs leading-relaxed text-[#858075]">Ask a signed-in admin to generate a temporary registration link from the Accounts panel. It is not tied to an email address.</p>
           {message && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
           <button className="mt-6 min-h-12 w-full rounded-full bg-[#1d1c18] px-5 text-sm font-semibold text-white transition hover:bg-[#3a3529]">Continue</button>
           <button type="button" onClick={backToLogin} className="mt-5 w-full text-center text-xs font-semibold text-[#6d5933] underline underline-offset-4">Back to sign in</button>
         </form>}
 
-        {mode === 'invite-checking' && <p role="status" className="mt-6 rounded-xl bg-[#f6f3eb] p-4 text-sm text-[#5d5035]">Checking your invitation…</p>}
+        {mode === 'invite-checking' && <p role="status" className="mt-6 rounded-xl bg-[#f6f3eb] p-4 text-sm text-[#5d5035]">Checking your registration link…</p>}
 
         {mode === 'invite-invalid' && <div>
           {message && <p role="alert" className="mt-6 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</p>}
@@ -344,7 +347,8 @@ export default function Admin() {
   const filtered = useMemo(() => products.filter((product) => (product.name + ' ' + product.sku).toLowerCase().includes(search.toLowerCase())), [products, search]);
 
   const hasResetLink = new URLSearchParams(window.location.search).has('reset');
-  const hasAdminInvite = new URLSearchParams(window.location.search).has('invite');
+  const initialAuthParams = new URLSearchParams(window.location.search);
+  const hasAdminInvite = initialAuthParams.has('register') || initialAuthParams.has('invite');
   useEffect(() => {
     void apiJson<{ authenticated: boolean; user?: { role: StaffRole; email: string } }>('/api/admin/session')
       .then((session) => {
@@ -562,9 +566,9 @@ export default function Admin() {
       const invite = await apiJson<{ url: string; expiresAt: number }>('/api/admin/accounts/invite', { method: 'POST' });
       setAdminInviteUrl(invite.url);
       setAdminInviteExpiresAt(invite.expiresAt);
-      setAdminInviteNotice('Invite link created. Anyone with this link can create one admin account.');
+      setAdminInviteNotice('Registration link created. Anyone with this link can create one admin account before it expires.');
     } catch (error) {
-      setAdminInviteNotice(error instanceof Error ? error.message : 'Could not create an admin invite.');
+      setAdminInviteNotice(error instanceof Error ? error.message : 'Could not create a registration link.');
     } finally {
       setCreatingAdminInvite(false);
     }
@@ -575,7 +579,7 @@ export default function Admin() {
     setCopyingAdminInvite(true);
     try {
       await navigator.clipboard.writeText(adminInviteUrl);
-      setAdminInviteNotice('Invite link copied. Share it only with the intended admin.');
+      setAdminInviteNotice('Registration link copied. Share it only with the intended admin.');
     } catch {
       setAdminInviteNotice('Copy is unavailable here. Select the link and copy it manually.');
     } finally {
@@ -917,9 +921,9 @@ export default function Admin() {
           <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Access management</p><h2 id="accounts-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Accounts and team access</h2><p className="mt-2 text-sm text-[#77736b]">Create accounts, reset passwords, adjust team roles, and remove accounts. Password resets and role changes sign the account out of active sessions.</p></div>
           {accountNotice && <p role="status" className="mb-4 rounded-xl bg-[#f6f3eb] p-3 text-sm text-[#5d5035]">{accountNotice}</p>}
           <section className="mb-4 rounded-2xl border border-[#e9e4d9] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-[#343129]">Invite an admin</h3><p className="mt-1 text-xs text-[#858075]">Create a one-time account link that expires in 24 hours.</p></div><button type="button" onClick={() => void generateAdminInvite()} disabled={creatingAdminInvite} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1d1c18] px-4 text-xs font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-50"><KeyRound size={14} />{creatingAdminInvite ? 'Creating link…' : 'Generate admin link'}</button></div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-[#343129]">Temporary admin registration link</h3><p className="mt-1 text-xs text-[#858075]">Create a one-time registration link. It expires in 24 hours and is not tied to an email address.</p></div><button type="button" onClick={() => void generateAdminInvite()} disabled={creatingAdminInvite} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1d1c18] px-4 text-xs font-semibold text-white transition hover:bg-[#3a3529] disabled:opacity-50"><KeyRound size={14} />{creatingAdminInvite ? 'Creating link…' : 'Generate registration link'}</button></div>
             {adminInviteNotice && <p role="status" className="mt-3 rounded-xl bg-[#f6f3eb] p-3 text-xs text-[#5d5035]">{adminInviteNotice}</p>}
-            {adminInviteUrl && <div className="mt-4"><label htmlFor="admin-invite-link" className="block text-xs font-semibold text-[#49463f]">One-time invite link</label><div className="mt-2 flex flex-col gap-2 sm:flex-row"><input id="admin-invite-link" type="url" readOnly value={adminInviteUrl} onFocus={(event) => event.currentTarget.select()} className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#ded9ce] bg-[#fbfaf7] px-3 text-xs text-[#514d44] outline-none focus:border-[#a48a55]" /><button type="button" onClick={() => void copyAdminInvite()} disabled={copyingAdminInvite} className="min-h-11 rounded-xl border border-[#ded9ce] px-4 text-xs font-semibold text-[#514d44] hover:bg-[#f8f6f1] disabled:opacity-50">{copyingAdminInvite ? 'Copying…' : 'Copy link'}</button></div><p className="mt-2 text-[11px] text-[#858075]">Expires {new Date(adminInviteExpiresAt).toLocaleString()}. Share this secret link only with the intended admin.</p></div>}
+            {adminInviteUrl && <div className="mt-4"><label htmlFor="admin-invite-link" className="block text-xs font-semibold text-[#49463f]">One-time registration link</label><div className="mt-2 flex flex-col gap-2 sm:flex-row"><input id="admin-invite-link" type="url" readOnly value={adminInviteUrl} onFocus={(event) => event.currentTarget.select()} className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#ded9ce] bg-[#fbfaf7] px-3 text-xs text-[#514d44] outline-none focus:border-[#a48a55]" /><button type="button" onClick={() => void copyAdminInvite()} disabled={copyingAdminInvite} className="min-h-11 rounded-xl border border-[#ded9ce] px-4 text-xs font-semibold text-[#514d44] hover:bg-[#f8f6f1] disabled:opacity-50">{copyingAdminInvite ? 'Copying…' : 'Copy link'}</button></div><p className="mt-2 text-[11px] text-[#858075]">Expires {new Date(adminInviteExpiresAt).toLocaleString()}. Anyone with the link can create one admin account.</p></div>}
           </section>
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,.8fr)_minmax(0,1.2fr)]">
             <form onSubmit={createAccount} className="rounded-2xl border border-[#e9e4d9] bg-white p-5">

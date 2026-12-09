@@ -183,7 +183,7 @@ function adminInviteAppOrigin(req) {
     if (!['http:', 'https:'].includes(url.protocol) || (process.env.NODE_ENV === 'production' && url.protocol !== 'https:')) throw new Error('invalid public app URL');
     return url.origin;
   } catch {
-    throw Object.assign(new Error('Set PUBLIC_APP_URL to the public HTTPS app address before generating an invite.'), { status: 503 });
+    throw Object.assign(new Error('Set PUBLIC_APP_URL to the public HTTPS app address before generating a registration link.'), { status: 503 });
   }
 }
 
@@ -267,7 +267,7 @@ async function redeemAdminInvite(token, fields) {
   const operation = adminInviteWriteQueue.then(async () => {
     const invites = await readAdminInvites();
     const invite = invites.find((entry) => entry.tokenHash === tokenHash && entry.expiresAt > Date.now());
-    if (!invite) throw Object.assign(new Error('This admin invite is invalid or expired. Ask an admin for a new link.'), { status: 400 });
+      if (!invite) throw Object.assign(new Error('This admin registration link is invalid or expired. Ask an admin for a new link.'), { status: 400 });
     const user = await addAccount({ ...fields, role: 'admin' });
     await writeAdminInvites(invites.filter((entry) => entry.tokenHash !== tokenHash));
     return user;
@@ -1220,17 +1220,17 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { authenticated: Boolean(session), user: session?.user ?? null });
   }
   if (req.method === 'POST' && pathname === '/api/auth/admin-invite/validate') {
-    if (consumeRateLimit(req, 'admin-invite-validate', 30, 15 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many invite checks. Try again later.' });
+    if (consumeRateLimit(req, 'admin-invite-validate', 30, 15 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many registration link checks. Try again later.' });
     const body = await readJson(req);
     const token = typeof body?.token === 'string' ? body.token : '';
-    if (!/^[a-f0-9]{64}$/i.test(token) || !await isAdminInviteValid(token)) return sendJson(res, 400, { error: 'This admin invite is invalid or expired. Ask an admin for a new link.' });
+    if (!/^[a-f0-9]{64}$/i.test(token) || !await isAdminInviteValid(token)) return sendJson(res, 400, { error: 'This admin registration link is invalid or expired. Ask an admin for a new link.' });
     return sendJson(res, 200, { valid: true });
   }
   if (req.method === 'POST' && pathname === '/api/auth/admin-invite/complete') {
-    if (consumeRateLimit(req, 'admin-invite-complete', 8, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many invite attempts. Try again later.' });
+    if (consumeRateLimit(req, 'admin-invite-complete', 8, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many registration attempts. Try again later.' });
     const body = await readJson(req);
     const token = typeof body?.token === 'string' ? body.token : '';
-    if (!/^[a-f0-9]{64}$/i.test(token)) return sendJson(res, 400, { error: 'This admin invite is invalid or expired. Ask an admin for a new link.' });
+    if (!/^[a-f0-9]{64}$/i.test(token)) return sendJson(res, 400, { error: 'This admin registration link is invalid or expired. Ask an admin for a new link.' });
     const fields = validAccountFields({ name: body?.name, email: body?.email, password: body?.password, role: 'admin' }, true);
     if (!fields) return sendJson(res, 400, { error: 'Enter your name, email, and a password of at least 8 characters.' });
     try {
@@ -1347,8 +1347,8 @@ async function handleApi(req, res, url) {
       if (consumeRateLimit(req, 'admin-invite-create', 10, 60 * 60 * 1000)) return sendJson(res, 429, { error: 'Too many admin invites. Try again later.' });
       const appOrigin = adminInviteAppOrigin(req);
       const invite = await createAdminInvite();
-      const url = new URL(`/admin?invite=${encodeURIComponent(invite.token)}`, appOrigin).toString();
-      await recordAudit(req, 'account.admin_invite.create', 'admin account invite', { expiresAt: invite.expiresAt });
+      const url = new URL(`/admin?register=${encodeURIComponent(invite.token)}`, appOrigin).toString();
+      await recordAudit(req, 'account.admin_invite.create', 'temporary admin registration link', { expiresAt: invite.expiresAt });
       return sendJson(res, 201, { url, expiresAt: invite.expiresAt });
     }
     if (req.method === 'POST' && pathname === '/api/admin/accounts') {
