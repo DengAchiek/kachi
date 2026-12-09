@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, BarChart3, ClipboardList, House, ImagePlus, KeyRound, LayoutDashboard, LogOut, Menu, MessageSquareQuote, Package, RefreshCw, Save, ScrollText, Settings, ShieldCheck, Store, Tag, UsersRound, Video, X } from 'lucide-react';
+import { ArrowUpRight, BarChart3, ClipboardList, House, ImagePlus, KeyRound, LayoutDashboard, LogOut, Menu, MessageSquareQuote, Package, RefreshCw, Save, ScrollText, Search, Settings, ShieldCheck, Store, Tag, UserRound, UsersRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { categories } from '../data/products';
 import { Promotion, StoreSettings, useCatalog } from '../store/catalog';
@@ -23,18 +23,19 @@ type Draft = {
   inventoryQty: string; variants: string; features: string; image: string; images: string; imageAlt: string; video: string;
   inStock: boolean; featured: boolean; published: boolean;
 };
-type AdminSection = 'overview' | 'products' | 'orders' | 'reviews' | 'promotions' | 'homepage' | 'settings' | 'accounts' | 'activity';
+type AdminSection = 'overview' | 'products' | 'orders' | 'customers' | 'reviews' | 'promotions' | 'homepage' | 'settings' | 'accounts' | 'activity';
 
 const sidebarItems = [
-  { id: 'overview', label: 'Overview', detail: 'Store traffic', icon: LayoutDashboard },
-  { id: 'products', label: 'Products', detail: 'Catalog and pricing', icon: Package },
-  { id: 'orders', label: 'Orders', detail: 'Payments and delivery', icon: ClipboardList },
-  { id: 'reviews', label: 'Reviews', detail: 'Customer feedback', icon: MessageSquareQuote },
-  { id: 'promotions', label: 'Promotions', detail: 'Codes and sales', icon: Tag },
-  { id: 'homepage', label: 'Homepage', detail: 'Hero and highlights', icon: House },
-  { id: 'settings', label: 'Store settings', detail: 'Shipping, tax, policies', icon: Settings },
-  { id: 'accounts', label: 'Accounts', detail: 'Customers and team', icon: UsersRound },
-  { id: 'activity', label: 'Activity log', detail: 'Staff change history', icon: ScrollText },
+  { id: 'overview', label: 'Overview', detail: 'Store performance', group: 'Workspace', icon: LayoutDashboard },
+  { id: 'products', label: 'Products', detail: 'Catalog and pricing', group: 'Commerce', icon: Package },
+  { id: 'orders', label: 'Orders', detail: 'Payments and delivery', group: 'Commerce', icon: ClipboardList },
+  { id: 'customers', label: 'Customers', detail: 'Profiles and orders', group: 'Customers', icon: UserRound },
+  { id: 'reviews', label: 'Reviews', detail: 'Customer feedback', group: 'Customers', icon: MessageSquareQuote },
+  { id: 'promotions', label: 'Promotions', detail: 'Codes and sales', group: 'Storefront', icon: Tag },
+  { id: 'homepage', label: 'Homepage', detail: 'Hero and highlights', group: 'Storefront', icon: House },
+  { id: 'settings', label: 'Store settings', detail: 'Shipping, tax, policies', group: 'Storefront', icon: Settings },
+  { id: 'accounts', label: 'Accounts & team', detail: 'Roles and access', group: 'Administration', icon: UsersRound },
+  { id: 'activity', label: 'Activity log', detail: 'Staff change history', group: 'Administration', icon: ScrollText },
 ] as const;
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -336,6 +337,7 @@ export default function Admin() {
   const [promotionNotice, setPromotionNotice] = useState('');
   const [savingPromotion, setSavingPromotion] = useState(false);
   const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [customerSearch, setCustomerSearch] = useState('');
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [reviewNotice, setReviewNotice] = useState('');
   const [reviewBusy, setReviewBusy] = useState('');
@@ -345,6 +347,18 @@ export default function Admin() {
   const [exporting, setExporting] = useState(false);
   const selected = products.find((product) => product.slug === slug) ?? products[0];
   const filtered = useMemo(() => products.filter((product) => (product.name + ' ' + product.sku).toLowerCase().includes(search.toLowerCase())), [products, search]);
+  const customerAccounts = useMemo(() => accounts.filter((account) => account.role === 'customer'), [accounts]);
+  const filteredCustomers = useMemo(() => customerAccounts.filter((account) => `${account.name} ${account.email}`.toLowerCase().includes(customerSearch.trim().toLowerCase())), [customerAccounts, customerSearch]);
+  const customerOrdersByEmail = useMemo(() => {
+    const byEmail = new Map<string, StoreOrder[]>();
+    for (const order of orders) {
+      const key = order.customer.email.toLowerCase();
+      byEmail.set(key, [...(byEmail.get(key) ?? []), order]);
+    }
+    return byEmail;
+  }, [orders]);
+  const repeatCustomerCount = customerAccounts.filter((account) => (customerOrdersByEmail.get(account.email.toLowerCase()) ?? []).filter((order) => order.paymentStatus === 'paid').length > 1).length;
+  const customersJoinedRecently = customerAccounts.filter((account) => account.createdAt >= Date.now() - 30 * 24 * 60 * 60 * 1000).length;
 
   const hasResetLink = new URLSearchParams(window.location.search).has('reset');
   const initialAuthParams = new URLSearchParams(window.location.search);
@@ -722,7 +736,7 @@ export default function Admin() {
   const maxVisits = Math.max(1, ...(analytics?.daily.map((day) => day.visits) ?? [0]));
   const currentSection = sidebarItems.find((item) => item.id === activeSection) ?? sidebarItems[0];
   const permittedSections: Record<StaffRole, AdminSection[]> = {
-    admin: ['overview', 'products', 'orders', 'reviews', 'promotions', 'homepage', 'settings', 'accounts', 'activity'],
+    admin: ['overview', 'products', 'orders', 'customers', 'reviews', 'promotions', 'homepage', 'settings', 'accounts', 'activity'],
     editor: ['products', 'reviews', 'promotions', 'homepage', 'settings'],
     analyst: ['overview', 'activity'],
     fulfillment: ['orders'],
@@ -735,23 +749,35 @@ export default function Admin() {
 
   return (
     <div className="min-h-screen bg-[#f5f4f0] md:flex">
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[86vw] flex-col border-r border-white/10 bg-[#171714] px-4 py-5 text-white shadow-2xl transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-64 md:max-w-none md:translate-x-0 md:shadow-none ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex items-center justify-between border-b border-white/10 px-2 pb-5">
-          <div><img src="/kachi-logo-navbar.png" alt="KACHI" className="h-11 w-32 object-contain object-left" /><p className="mt-2 text-[9px] font-semibold uppercase tracking-[0.2em] text-[#c8ae73]">Store workspace</p></div>
-          <button aria-label="Close admin navigation" onClick={() => setMobileSidebarOpen(false)} className="grid size-9 place-items-center rounded-xl text-white/70 hover:bg-white/10 md:hidden"><X size={18} /></button>
+      <aside className={`admin-sidebar fixed inset-y-0 left-0 z-40 flex w-80 max-w-[88vw] flex-col overflow-y-auto overscroll-contain border-r border-white/[0.08] px-4 py-5 text-white shadow-2xl transition-transform duration-200 md:sticky md:top-0 md:h-screen md:w-[288px] md:max-w-none md:translate-x-0 md:shadow-none ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="flex min-h-[68px] shrink-0 items-center justify-between border-b border-white/[0.08] px-2 pb-4">
+          <div><img src="/kachi-logo-navbar.png" alt="KACHI" className="h-11 w-32 object-contain object-left" /><p className="mt-1.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-[#c8ae73]">Commerce workspace</p></div>
+          <button aria-label="Close admin navigation" onClick={() => setMobileSidebarOpen(false)} className="grid size-9 place-items-center rounded-xl text-white/65 transition hover:bg-white/10 hover:text-white md:hidden"><X size={18} /></button>
         </div>
-        <p className="mb-3 mt-6 px-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-white/40">Manage your store</p>
-        <nav aria-label="Admin sections" className="space-y-1">
-          {visibleSidebarItems.map((item) => {
+        <div className="mx-1 mt-5 rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3.5">
+          <div className="flex items-center justify-between"><span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/45">Store status</span><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-2 py-1 text-[9px] font-semibold text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-400" />Online</span></div>
+          <div className="mt-3 flex items-end justify-between gap-2"><div><p className="text-[10px] text-white/45">Registered customers</p><p className="mt-0.5 font-heading text-2xl font-semibold tracking-tight text-white">{customerAccounts.length.toLocaleString()}</p></div><span className="grid size-9 place-items-center rounded-xl bg-[#c8ae73]/10 text-[#e2c987]"><UsersRound size={17} /></span></div>
+        </div>
+        <nav aria-label="Admin sections" className="mt-4 flex-none space-y-1">
+          {visibleSidebarItems.map((item, index) => {
             const Icon = item.icon;
             const active = item.id === activeSection;
-            return <button key={item.id} onClick={() => navigateSection(item.id)} aria-current={active ? 'page' : undefined} className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${active ? 'bg-white/10 text-[#e3c987] shadow-inner shadow-white/5' : 'text-white/65 hover:bg-white/[0.06] hover:text-white'}`}><span className={`grid size-9 shrink-0 place-items-center rounded-lg ${active ? 'bg-[#c8ae73]/15 text-[#e3c987]' : 'bg-white/[0.05] text-white/55 group-hover:text-white'}`}><Icon size={17} strokeWidth={1.8} /></span><span className="min-w-0"><span className="block text-xs font-semibold">{item.label}</span><span className={`mt-0.5 block text-[10px] ${active ? 'text-white/55' : 'text-white/35'}`}>{item.detail}</span></span></button>;
+            const groupStart = index === 0 || visibleSidebarItems[index - 1].group !== item.group;
+            return <div key={item.id}>
+              {groupStart && <p className={`${index === 0 ? 'mt-1' : 'mt-5'} mb-1.5 px-3 text-[9px] font-semibold uppercase tracking-[0.17em] text-white/35`}>{item.group}</p>}
+              <button onClick={() => navigateSection(item.id)} aria-current={active ? 'page' : undefined} className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c8ae73] ${active ? 'bg-gradient-to-r from-[#c8ae73]/15 to-white/[0.045] text-[#ead399] ring-1 ring-inset ring-[#c8ae73]/20 shadow-[0_8px_24px_-18px_rgba(214,183,121,.55)]' : 'text-white/60 hover:bg-white/[0.055] hover:text-white'}`}>
+                {active && <span className="absolute bottom-2 left-0 top-2 w-0.5 rounded-full bg-[#d7bc79]" />}
+                <span className={`grid size-9 shrink-0 place-items-center rounded-lg transition ${active ? 'bg-[#c8ae73]/15 text-[#e3c987]' : 'bg-white/[0.045] text-white/50 group-hover:bg-white/[0.08] group-hover:text-white/90'}`}><Icon size={17} strokeWidth={1.8} /></span>
+                <span className="min-w-0 flex-1"><span className="block text-xs font-semibold">{item.label}</span><span className={`mt-0.5 block text-[10px] ${active ? 'text-white/55' : 'text-white/35'}`}>{item.detail}</span></span>
+                {item.id === 'customers' && <span className={`min-w-7 rounded-full px-2 py-1 text-center text-[10px] font-semibold tabular-nums ${active ? 'bg-[#d7bc79]/15 text-[#ead399]' : 'bg-white/[0.07] text-white/65'}`}>{customerAccounts.length > 999 ? '999+' : customerAccounts.length}</span>}
+              </button>
+            </div>;
           })}
         </nav>
-        <div className="mt-auto space-y-2 border-t border-white/10 pt-4">
-          <Link to="/" className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-xs font-medium text-white/65 transition hover:bg-white/[0.06] hover:text-white"><Store size={16} />View storefront<ArrowUpRight size={14} className="ml-auto" /></Link>
-          <button onClick={() => void logout()} className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-xs font-medium text-white/65 transition hover:bg-white/[0.06] hover:text-white"><LogOut size={16} />Sign out</button>
-          <div className="mt-3 flex items-center gap-3 rounded-xl bg-white/[0.05] p-3"><span className="grid size-9 place-items-center rounded-full bg-[#c8ae73]/20 text-[10px] font-bold text-[#e3c987]">KA</span><span><span className="block text-xs font-semibold text-white/90">KACHI Admin</span><span className="mt-0.5 block text-[10px] text-white/40">Store manager</span></span><span className="ml-auto size-2 rounded-full bg-emerald-400" /></div>
+        <div className="mt-auto space-y-1 border-t border-white/[0.08] pt-4">
+          <Link to="/" className="flex min-h-10 items-center gap-3 rounded-xl px-3 text-xs font-medium text-white/60 transition hover:bg-white/[0.055] hover:text-white"><Store size={16} />View storefront<ArrowUpRight size={14} className="ml-auto" /></Link>
+          <button onClick={() => void logout()} className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-xs font-medium text-white/60 transition hover:bg-white/[0.055] hover:text-white"><LogOut size={16} />Sign out</button>
+          <div className="mt-3 flex min-w-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.035] p-3"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#c8ae73]/15 text-[10px] font-bold text-[#e3c987]">{staffEmail.slice(0, 2).toUpperCase() || 'KA'}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-white/90">{staffEmail || 'KACHI Admin'}</span><span className="mt-0.5 block text-[10px] capitalize text-white/40">{staffRole === 'analyst' ? 'Analytics access' : staffRole === 'fulfillment' ? 'Order fulfillment' : staffRole === 'editor' ? 'Catalog editor' : 'Administrator'}</span></span><span className="size-2 shrink-0 rounded-full bg-emerald-400" /></div>
         </div>
       </aside>
       {mobileSidebarOpen && <button aria-label="Close admin navigation" onClick={() => setMobileSidebarOpen(false)} className="fixed inset-0 z-30 bg-black/45 md:hidden" />}
@@ -836,6 +862,37 @@ export default function Admin() {
               </div>
             </div>
           ) : <div className="rounded-2xl border border-dashed border-[#d9d3c6] bg-white px-6 py-14 text-center"><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#f2ede1] text-[#806b40]"><ClipboardList size={21} /></span><h3 className="mt-4 font-heading text-lg font-semibold text-[#343129]">No orders yet</h3><p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#77736b]">Orders show here after a customer completes PayPal checkout. Add PayPal server credentials in `.env` and configure shipping rates to start accepting orders.</p></div>}
+        </section>
+
+        <section id="customers" aria-labelledby="customers-heading" hidden={activeSection !== 'customers'}>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Customer relationship management</p><h2 id="customers-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Customers</h2><p className="mt-2 text-sm text-[#77736b]">Track registered customers, repeat purchases, and recent order activity.</p></div>
+            <button type="button" onClick={() => { void loadAccounts(); void loadOrders(); }} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ddd7ca] bg-white px-4 text-xs font-semibold text-[#504b40] transition hover:bg-[#faf8f3]"><RefreshCw size={14} />Refresh</button>
+          </div>
+          {accountNotice && <p role="status" className="mb-4 rounded-xl bg-[#f6f3eb] p-3 text-sm text-[#5d5035]">{accountNotice}</p>}
+          {orderNotice && <p role="status" className="mb-4 rounded-xl bg-[#f6f3eb] p-3 text-sm text-[#5d5035]">{orderNotice}</p>}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              ['Registered customers', customerAccounts.length],
+              ['Repeat customers', repeatCustomerCount],
+              ['Joined in 30 days', customersJoinedRecently],
+              ['Customer orders', orders.filter((order) => customerAccounts.some((account) => account.email.toLowerCase() === order.customer.email.toLowerCase())).length],
+            ].map(([label, value]) => <div key={label} className="rounded-2xl border border-[#e9e4d9] bg-white p-4 sm:p-5"><p className="text-xs font-medium text-[#77736b]">{label}</p><p className="mt-2 font-heading text-3xl font-semibold tracking-tight text-[#211f1a]">{value}</p></div>)}
+          </div>
+          <section className="mt-5 overflow-hidden rounded-2xl border border-[#e9e4d9] bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eeeae2] px-4 py-4 sm:px-5">
+              <div><h3 className="text-sm font-semibold text-[#343129]">Customer directory</h3><p className="mt-1 text-xs text-[#858075]">{filteredCustomers.length} of {customerAccounts.length} customers</p></div>
+              <label className="relative block w-full sm:max-w-xs"><span className="sr-only">Search customers</span><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#999386]" /><input type="search" value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="Search name or email" className="min-h-10 w-full rounded-full border border-[#e3ded3] bg-[#fbfaf7] pl-9 pr-4 text-xs outline-none transition placeholder:text-[#aaa498] focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/15" /></label>
+            </div>
+            {filteredCustomers.length ? <div className="overflow-x-auto"><table className="w-full min-w-[740px] text-left"><thead className="bg-[#fbfaf7] text-[9px] font-semibold uppercase tracking-[0.12em] text-[#898478]"><tr><th className="px-5 py-3">Customer</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Orders</th><th className="px-4 py-3">Paid spend</th><th className="px-4 py-3">Last order</th><th className="px-5 py-3"><span className="sr-only">Account controls</span></th></tr></thead><tbody className="divide-y divide-[#f0ede7]">{filteredCustomers.map((customer) => {
+              const customerOrders = customerOrdersByEmail.get(customer.email.toLowerCase()) ?? [];
+              const paidByCurrency = new Map<string, number>();
+              for (const order of customerOrders) if (order.paymentStatus === 'paid') paidByCurrency.set(order.currency, (paidByCurrency.get(order.currency) ?? 0) + order.total);
+              const paidSpend = Array.from(paidByCurrency, ([currency, total]) => fmt(total, currency)).join(' / ') || '—';
+              const lastOrder = customerOrders.reduce<StoreOrder | null>((latest, order) => !latest || order.createdAt > latest.createdAt ? order : latest, null);
+              return <tr key={customer.id} className="transition hover:bg-[#fcfbf8]"><td className="px-5 py-4"><p className="max-w-[240px] truncate text-xs font-semibold text-[#343129]">{customer.name}</p><p className="mt-1 max-w-[240px] truncate text-[10px] text-[#858075]">{customer.email}</p></td><td className="px-4 py-4 text-xs text-[#615d54]">{new Date(customer.createdAt).toLocaleDateString()}</td><td className="px-4 py-4"><span className="rounded-full bg-[#f5f2ea] px-2.5 py-1 text-[10px] font-semibold tabular-nums text-[#685834]">{customerOrders.length}</span></td><td className="px-4 py-4 text-xs font-semibold tabular-nums text-[#343129]">{paidSpend}</td><td className="px-4 py-4 text-xs text-[#615d54]">{lastOrder ? new Date(lastOrder.createdAt).toLocaleDateString() : 'No orders yet'}</td><td className="px-5 py-4 text-right"><button type="button" onClick={() => navigateSection('accounts')} className="whitespace-nowrap text-[10px] font-semibold text-[#6d5933] underline underline-offset-4">Account controls</button></td></tr>;
+            })}</tbody></table></div> : <div className="px-5 py-12 text-center"><span className="mx-auto grid size-11 place-items-center rounded-xl bg-[#f4f0e6] text-[#826e41]"><UserRound size={19} /></span><h3 className="mt-3 text-sm font-semibold text-[#343129]">{customerAccounts.length ? 'No matching customers' : 'No registered customers yet'}</h3><p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-[#858075]">{customerAccounts.length ? 'Try another name or email search.' : 'Customer profiles will appear here when shoppers register for an account.'}</p></div>}
+          </section>
         </section>
 
         <section id="reviews" aria-labelledby="reviews-heading" hidden={activeSection !== 'reviews'}>
