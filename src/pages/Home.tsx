@@ -58,10 +58,10 @@ export default function Home() {
             <div><p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9c8658]">A few good things</p><h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">Featured finds</h2><p className="mt-2 text-sm text-[#77736b]">Explore practical picks for your everyday.</p></div>
             <Link to="/shop" className="mb-1 inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#5d5035] hover:text-black">Shop all <ArrowRight size={15} /></Link>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">{featured.map((p) => <ProductCard key={p.slug} p={p} />)}</div>
+          <div className="product-grid">{featured.map((p) => <ProductCard key={p.slug} p={p} />)}</div>
         </div>
       </section>
-      {recentlyViewed.length > 0 && <section className="wrap py-12 sm:py-16"><div className="mb-6"><p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9c8658]">Picked up where you left off</p><h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">Recently viewed</h2></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{recentlyViewed.slice(0, 4).map((product) => <ProductCard key={product.slug} p={product} />)}</div></section>}
+      {recentlyViewed.length > 0 && <section className="wrap py-12 sm:py-16"><div className="mb-6"><p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9c8658]">Picked up where you left off</p><h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">Recently viewed</h2></div><div className="product-grid">{recentlyViewed.slice(0, 6).map((product) => <ProductCard key={product.slug} p={product} />)}</div></section>}
       <section className="wrap py-14 sm:py-20">
         <div className="relative overflow-hidden rounded-[2rem] bg-[#1b1a16] px-6 py-10 text-white sm:px-10 sm:py-12 lg:px-14">
           <span className="absolute -right-16 -top-32 size-80 rounded-full border border-gold/20" /><span className="absolute -right-5 -top-20 size-60 rounded-full border border-gold/15" />

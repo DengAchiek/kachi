@@ -50,7 +50,7 @@ export default function ProductPage() {
   const displayProduct = gallery[imageIndex] ? { ...p, image: gallery[imageIndex] } : p;
   const changeQty = (delta: number) => setQty((current) => Math.max(1, Math.min(20, current + delta)));
   const ld = { '@context': 'https://schema.org', '@type': 'Product', name: p.name, description: p.short, sku: p.sku, ...(reviewSummary.count && reviewSummary.average ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: reviewSummary.average, reviewCount: reviewSummary.count } } : {}), ...(p.priceVerified ? { offers: { '@type': 'Offer', url: `${SITE_URL}/product/${p.slug}`, price: p.price.toFixed(2), priceCurrency: settings.currency, availability: purchasable ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } } : {}) };
-  const related = products.filter((r) => r.category === p.category && r.slug !== p.slug).slice(0, 3);
+  const related = products.filter((r) => r.published && r.category === p.category && r.slug !== p.slug).slice(0, 6);
   async function submitReview(event: FormEvent) {
     event.preventDefault();
     setReviewBusy(true);
@@ -131,7 +131,7 @@ export default function ProductPage() {
           </div>
         </div>
       </section>
-      {related.length > 0 && <section className="mt-16 border-t border-[#ebe7de] pt-12 sm:mt-20"><p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9c8658]">Keep exploring</p><h2 className="mb-6 font-heading text-2xl font-semibold tracking-tight text-[#25231e]">More from {cat?.name}</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{related.map((r) => <ProductCard key={r.slug} p={r} />)}</div></section>}
+      {related.length > 0 && <section className="mt-16 border-t border-[#ebe7de] pt-12 sm:mt-20"><p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9c8658]">Keep exploring</p><h2 className="mb-6 font-heading text-2xl font-semibold tracking-tight text-[#25231e]">More from {cat?.name}</h2><div className="product-grid">{related.map((r) => <ProductCard key={r.slug} p={r} />)}</div></section>}
     </div>
   );
 }
