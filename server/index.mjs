@@ -57,10 +57,14 @@ const PAYPAL_CHECKOUT_CURRENCIES = new Set(['AUD', 'CAD', 'EUR', 'GBP', 'USD']);
 const BUILTIN_CHILD_CATEGORY_SLUGS = new Set([
   'skincare', 'makeup-cosmetics', 'haircare', 'nail-care', 'fragrance', 'bath-body-care', 'beauty-tools-accessories', 'eyebrow-eyelash-beauty', 'professional-beauty-services', 'personal-hygiene-feminine-care',
   'mobile-phones-accessories', 'computers-laptops', 'audio-sound-systems', 'television-home-entertainment', 'photography-videography', 'gaming-electronics', 'home-appliances', 'smart-home-electronics', 'wearable-technology', 'power-charging-solutions', 'networking-internet-devices', 'office-electronics', 'security-surveillance-electronics', 'personal-care-electronics', 'electronic-components-diy',
+  'cookware', 'kitchen-utensils', 'kitchen-appliances', 'bakeware', 'kitchen-storage-organisation', 'dinnerware-tableware', 'drinkware', 'cutlery-kitchen-knives', 'kitchen-cleaning-supplies', 'kitchen-textiles', 'food-preparation-tools', 'kitchen-fixtures-fittings', 'food-beverage-preparation', 'kitchen-safety', 'outdoor-bbq-kitchen',
+  'luggage-suitcases', 'travel-accessories', 'travel-comfort-convenience', 'travel-toiletries-personal-care', 'travel-electronics-gadgets', 'travel-clothing-footwear', 'outdoor-adventure-travel', 'travel-safety-security', 'travel-health-wellness', 'baby-kids-travel-essentials', 'beach-holiday-travel', 'travel-planning-documentation', 'car-road-trip-travel',
+  'pet-food-nutrition', 'pet-treats-chews', 'feeding-watering-supplies', 'pet-grooming-hygiene', 'litter-waste-management', 'pet-beds-crates-housing', 'collars-leashes-harnesses', 'pet-toys-enrichment', 'pet-health-wellness', 'pet-training-behaviour', 'pet-travel-outdoor-gear', 'pet-clothing-accessories', 'aquatics-reptiles-specialty-care', 'pet-services',
 ]);
 const BUILTIN_CATEGORY_SLUGS = new Set(['beauty-personal-care', 'pet-essentials', 'home-kitchen', 'travel-organization', 'tech-everyday-accessories', ...BUILTIN_CHILD_CATEGORY_SLUGS]);
-const BUILTIN_PRODUCT_SLUGS = new Set(['heatless-hair-curler-set', 'silicone-scalp-massager', 'makeup-organizer', 'facial-headband-wristband-set', 'reusable-pet-hair-remover', 'dog-grooming-brush', 'portable-pet-water-bottle', 'silicone-pet-feeding-mat', 'manual-vegetable-chopper', 'oil-dispenser', 'reusable-cleaning-tool', 'travel-packing-cube-set', 'toiletry-organizer', 'adjustable-phone-stand', 'laptop-stand']);
-const BUILTIN_SKUS = new Set(Array.from({ length: 15 }, (_, index) => `KCH-${String(index + 1).padStart(3, '0')}`));
+const BUILTIN_PRODUCT_SLUGS = new Set(['heatless-hair-curler-set', 'silicone-scalp-massager', 'makeup-organizer', 'facial-headband-wristband-set', 'adjustable-phone-stand', 'laptop-stand']);
+const BUILTIN_SKUS = new Set(['KCH-001', 'KCH-002', 'KCH-003', 'KCH-004', 'KCH-014', 'KCH-015']);
+const REMOVED_SAMPLE_SLUGS = new Set(['reusable-pet-hair-remover', 'dog-grooming-brush', 'portable-pet-water-bottle', 'silicone-pet-feeding-mat', 'manual-vegetable-chopper', 'oil-dispenser', 'reusable-cleaning-tool', 'travel-packing-cube-set', 'toiletry-organizer']);
 
 await ensureDataDir(UPLOAD_DIR);
 try { await readDataFile(CATALOG_FILE); } catch { await writeDataFile(CATALOG_FILE, '{}'); }
@@ -405,12 +409,19 @@ async function writeCatalogContent(content) {
 }
 
 async function readEffectiveCatalog() {
-  const [overrides, content] = await Promise.all([readCatalog(), readCatalogContent()]);
+  const [overrides, content] = await Promise.all([readCurrentCatalog(), readCatalogContent()]);
   const catalog = { ...overrides };
   for (const product of content.products) {
     if (!product || typeof product.slug !== 'string') continue;
     catalog[product.slug] = { ...product, ...(overrides[product.slug] ?? {}) };
   }
+  return catalog;
+}
+
+async function readCurrentCatalog() {
+  const [catalog, content] = await Promise.all([readCatalog(), readCatalogContent()]);
+  const recreated = new Set(content.products.map((product) => product.slug));
+  for (const slug of REMOVED_SAMPLE_SLUGS) if (!recreated.has(slug)) delete catalog[slug];
   return catalog;
 }
 
@@ -1233,7 +1244,7 @@ async function handleApi(req, res, url) {
     return order ? sendJson(res, 200, { order: orderPublicFields(order) }) : sendJson(res, 404, { error: 'This order could not be found for your account.' });
   }
   if (req.method === 'GET' && pathname === '/api/catalog-overrides') {
-    return sendJson(res, 200, await readCatalog());
+    return sendJson(res, 200, await readCurrentCatalog());
   }
   if (req.method === 'GET' && pathname === '/api/catalog-content') {
     return sendJson(res, 200, await readCatalogContent());
@@ -1648,7 +1659,7 @@ async function handleApi(req, res, url) {
         const catalog = await readCatalog();
         const categories = [...BUILTIN_CATEGORY_SLUGS, ...content.categories.map((entry) => entry.slug)];
         if (!categories.includes(categorySlug)) return { error: 'Choose an existing category before saving this product.', status: 400 };
-        if (BUILTIN_PRODUCT_SLUGS.has(slug) || content.products.some((entry) => entry.slug === slug) || Object.hasOwn(catalog, slug)) return { error: 'A product with that name already exists. Choose a different name.', status: 409 };
+        if (BUILTIN_PRODUCT_SLUGS.has(slug) || content.products.some((entry) => entry.slug === slug) || (Object.hasOwn(catalog, slug) && !REMOVED_SAMPLE_SLUGS.has(slug))) return { error: 'A product with that name already exists. Choose a different name.', status: 409 };
         const normalizedSku = sku.toLowerCase();
         if (BUILTIN_SKUS.has(sku.toUpperCase()) || content.products.some((entry) => String(entry.sku).toLowerCase() === normalizedSku)) return { error: 'That SKU is already in use. Enter a unique SKU.', status: 409 };
         const settings = await readStoreSettings();
@@ -1660,6 +1671,10 @@ async function handleApi(req, res, url) {
           seoTitle, seoDescription, keywords: keywords.map((value) => value.trim()).filter(Boolean), featured, published,
           ...(image === undefined ? {} : { image }), images: [...new Set(images)], imageAlt: imageAlt || `${name} product photo`, ...(video === undefined ? {} : { video }),
         };
+        if (REMOVED_SAMPLE_SLUGS.has(slug) && Object.hasOwn(catalog, slug)) {
+          delete catalog[slug];
+          await writeCatalog(catalog);
+        }
         await writeCatalogContent({ ...content, products: [...content.products, product] });
         return { product };
       });
@@ -1670,6 +1685,9 @@ async function handleApi(req, res, url) {
     if (req.method === 'POST' && pathname === '/api/admin/upload') return uploadMedia(req, res, url);
     const productMatch = pathname.match(/^\/api\/admin\/products\/([a-z0-9-]{1,100})$/);
     if (req.method === 'PATCH' && productMatch) {
+      if (REMOVED_SAMPLE_SLUGS.has(productMatch[1]) && !(await readCatalogContent()).products.some((product) => product.slug === productMatch[1])) {
+        return sendJson(res, 404, { error: 'Product not found.' });
+      }
       const body = await readJson(req);
       const catalog = await readCatalog();
       const current = catalog[productMatch[1]] && typeof catalog[productMatch[1]] === 'object' ? catalog[productMatch[1]] : {};
