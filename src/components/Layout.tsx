@@ -14,6 +14,7 @@ const desktopCategoryNames: Record<string, string> = {
   'travel-organization': 'Travel',
   'tech-everyday-accessories': 'Tech',
 };
+const categoryPanel = 'border border-white/15 bg-[#191814]/85 shadow-2xl backdrop-blur-xl';
 
 export default function Layout() {
   const { count } = useCart();
@@ -82,7 +83,7 @@ export default function Layout() {
               return <div key={category.slug} className="flex shrink-0 items-center">
                 <button id={`category-toggle-${category.slug}`} type="button" aria-label={`${category.name} categories`} aria-expanded={expanded} aria-controls={`category-panel-${category.slug}`} onClick={() => setOpenCategory(expanded ? null : category.slug)} className={nav(expanded || categoryActive(category.slug))}>{desktopCategoryNames[category.slug] ?? category.name}<ChevronDown size={14} className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} /></button>
                 {expanded && <div id={`category-panel-${category.slug}`} className="absolute left-1/2 top-full z-50 w-[min(46rem,calc(100vw_-_2rem))] -translate-x-1/2 pt-2">
-                  <div className="max-h-[min(65vh,34rem)] overflow-y-auto rounded-2xl border border-white/10 bg-[#191814] p-4 shadow-2xl">
+                  <div className={`max-h-[min(65vh,34rem)] overflow-y-auto rounded-2xl p-4 ${categoryPanel}`}>
                     <div className="mb-3 flex items-center justify-between gap-3 border-b border-white/10 pb-3"><span className="text-xs font-semibold uppercase tracking-[0.14em] text-gold">{category.name}</span><Link to={`/collections/${category.slug}`} onClick={() => setOpenCategory(null)} className="text-xs font-semibold text-white/80 underline decoration-gold/50 underline-offset-4 hover:text-gold">View all</Link></div>
                     <div className="grid grid-cols-3 gap-1">{children.map((child) => <Link key={child.slug} to={`/collections/${child.slug}`} onClick={() => setOpenCategory(null)} className={`rounded-xl px-3 py-2.5 text-sm font-semibold leading-snug transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${pathname === `/collections/${child.slug}` ? 'bg-white/10 text-gold' : 'text-white/90'}`}>{child.name}</Link>)}</div>
                   </div>
@@ -99,7 +100,7 @@ export default function Layout() {
               {menuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
           </div>
-          <nav ref={mobileNavRef} id="mobile-navigation" aria-label="Mobile" className={`${menuOpen ? 'grid' : 'hidden'} absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-90px)] gap-1 overflow-y-auto rounded-b-2xl border border-t-0 border-white/10 bg-[#11100e] p-3 shadow-2xl xl:hidden`}>
+          <nav ref={mobileNavRef} id="mobile-navigation" aria-label="Mobile" className={`${menuOpen ? 'grid' : 'hidden'} absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-90px)] gap-1 overflow-y-auto rounded-b-2xl p-3 xl:hidden ${categoryPanel}`}>
             <NavLink to="/" end className={({ isActive }) => mobileNav(isActive)}>Home</NavLink>
             <NavLink to="/shop" className={({ isActive }) => mobileNav(isActive)}>Shop all</NavLink>
             <NavLink to="/account" className={({ isActive }) => mobileNav(isActive)}>Account / sign in</NavLink>

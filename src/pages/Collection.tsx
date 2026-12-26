@@ -4,6 +4,7 @@ import ProductCard from '../components/ProductCard';
 import CategoryArtwork from '../components/CategoryArtwork';
 import CategoryCarousel from '../components/CategoryCarousel';
 import NotFound from './NotFound';
+import { isProductInCollection } from '../lib/collections';
 import { useCatalog } from '../store/catalog';
 const PAGE = 12;
 
@@ -28,7 +29,7 @@ export default function Collection() {
   };
   let list = products.filter((product) => {
     const text = `${product.name} ${product.short} ${product.description} ${product.sku} ${product.keywords.join(' ')} ${categories.find((category) => category.slug === product.category)?.name ?? ''}`.toLowerCase();
-    const belongsToCollection = !cat || product.category === cat.slug || categories.some((category) => category.slug === product.category && category.parentSlug === cat.slug);
+    const belongsToCollection = isProductInCollection(product, cat?.slug, categories);
     if (!product.published || !belongsToCollection || (q && !text.includes(q))) return false;
     if (min > 0 || max > 0) {
       if (!product.priceVerified || (min > 0 && product.price < min) || (max > 0 && product.price > max)) return false;
@@ -68,6 +69,6 @@ export default function Collection() {
     <div className="mb-4 flex items-center justify-between text-xs text-[#77736b]"><span>{list.length} {list.length === 1 ? 'find' : 'finds'}</span>{hasFilters && <button type="button" onClick={() => setSp(new URLSearchParams())} className="font-semibold text-[#625333] underline decoration-[#cdbb91] underline-offset-4 hover:text-black">Clear filters</button>}</div>
     {shown.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">{shown.map((product) => <ProductCard key={product.slug} p={product} />)}</div> : <section className="rounded-2xl border border-dashed border-[#d9d3c6] bg-[#f8f6f1] px-5 py-10 text-center"><p className="font-heading text-lg font-semibold text-[#343129]">{cat && !hasFilters ? 'No products in this category yet.' : 'No finds match those filters.'}</p><p className="mt-2 text-sm text-[#77736b]">{cat && !hasFilters ? 'Check back soon or explore the other collections.' : 'Try a broader phrase or remove the price range.'}</p>{hasFilters && <button type="button" className="mt-4 rounded-full border border-[#d9d1bf] bg-white px-5 py-2.5 text-xs font-semibold text-[#5d5035]" onClick={() => setSp(new URLSearchParams())}>Clear filters</button>}</section>}
     {shown.length < list.length && <div className="mt-9 flex justify-center"><button className="min-h-12 rounded-full border border-[#ded9ce] bg-white px-7 text-sm font-semibold text-[#514d44] transition hover:border-[#b9a46e] hover:bg-[#faf8f3]" onClick={() => set('page', String(page + 1))}>Load more finds</button></div>}
-    {!list.length && (!cat || hasFilters) && recommendations.length > 0 && <section className="mt-10"><h2 className="mb-5 font-heading text-xl font-semibold text-[#28261f]">Popular finds</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{recommendations.map((product) => <ProductCard key={product.slug} p={product} />)}</div></section>}
+    {!list.length && !cat && recommendations.length > 0 && <section className="mt-10"><h2 className="mb-5 font-heading text-xl font-semibold text-[#28261f]">Popular finds</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{recommendations.map((product) => <ProductCard key={product.slug} p={product} />)}</div></section>}
   </main>;
 }
