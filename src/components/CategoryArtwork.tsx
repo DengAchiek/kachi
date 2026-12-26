@@ -1,4 +1,4 @@
-import { Bath, Brush, Droplets, FlaskConical, Home, Luggage, Paintbrush, PawPrint, Scissors, ShieldPlus, Smartphone, Sparkles, WandSparkles } from 'lucide-react';
+import { Bath, BatteryCharging, Brush, Camera, CircuitBoard, Droplets, FlaskConical, Gamepad2, Headphones, Home, Laptop, Lightbulb, Luggage, Monitor, Network, Paintbrush, PawPrint, Printer, Scissors, ShieldPlus, Smartphone, Sparkles, Tv, WandSparkles, Watch } from 'lucide-react';
 
 const icons = {
   'beauty-personal-care': Sparkles,
@@ -16,6 +16,21 @@ const icons = {
   'eyebrow-eyelash-beauty': WandSparkles,
   'professional-beauty-services': Sparkles,
   'personal-hygiene-feminine-care': ShieldPlus,
+  'mobile-phones-accessories': Smartphone,
+  'computers-laptops': Laptop,
+  'audio-sound-systems': Headphones,
+  'television-home-entertainment': Tv,
+  'photography-videography': Camera,
+  'gaming-electronics': Gamepad2,
+  'home-appliances': Monitor,
+  'smart-home-electronics': Lightbulb,
+  'wearable-technology': Watch,
+  'power-charging-solutions': BatteryCharging,
+  'networking-internet-devices': Network,
+  'office-electronics': Printer,
+  'security-surveillance-electronics': ShieldPlus,
+  'personal-care-electronics': Sparkles,
+  'electronic-components-diy': CircuitBoard,
 };
 
 export default function CategoryArtwork({ category, size = 28, className = '' }: { category: string; size?: number; className?: string }) {

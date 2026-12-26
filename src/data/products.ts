@@ -23,8 +23,23 @@ export const categories: Category[] = [
   { slug: 'eyebrow-eyelash-beauty', name: 'Eyebrow & Eyelash Beauty', blurb: 'Products and services focused on brows and lashes.', color: '#c1a99d', primary: false, parentSlug: 'beauty-personal-care' },
   { slug: 'professional-beauty-services', name: 'Professional Beauty Services', blurb: 'Salon and spa treatments performed by professionals.', color: '#c3b4c6', primary: false, parentSlug: 'beauty-personal-care' },
   { slug: 'personal-hygiene-feminine-care', name: 'Personal Hygiene & Feminine Care', blurb: 'Everyday cleanliness, intimate, oral, and sanitizing products.', color: '#bdc8c4', primary: false, parentSlug: 'beauty-personal-care' },
+  { slug: 'mobile-phones-accessories', name: 'Mobile Phones & Accessories', blurb: 'Smartphones, basic phones, and mobile add-ons.', color: '#aebecb', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'computers-laptops', name: 'Computers & Laptops', blurb: 'Computers, tablets, monitors, storage, and peripherals.', color: '#aeb5c7', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'audio-sound-systems', name: 'Audio & Sound Systems', blurb: 'Headphones, earbuds, speakers, and home audio equipment.', color: '#b5acc5', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'television-home-entertainment', name: 'Television & Home Entertainment', blurb: 'TVs, projectors, streaming devices, and media accessories.', color: '#a7b9c6', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'photography-videography', name: 'Photography & Videography', blurb: 'Cameras, lenses, lighting, and stabilization gear.', color: '#b6b7c0', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'gaming-electronics', name: 'Gaming Electronics', blurb: 'Consoles, gaming PCs, monitors, and gaming accessories.', color: '#b7acd0', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'home-appliances', name: 'Home Appliances', blurb: 'Kitchen, cleaning, and climate-control appliances.', color: '#bac5b5', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'smart-home-electronics', name: 'Smart Home Electronics', blurb: 'Connected lighting, plugs, locks, and automation hubs.', color: '#b2c4c2', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'wearable-technology', name: 'Wearable Technology', blurb: 'Smartwatches, fitness trackers, smart rings, and smart glasses.', color: '#c3b4c6', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'power-charging-solutions', name: 'Power & Charging Solutions', blurb: 'Power banks, solar gear, UPS systems, stabilizers, and cables.', color: '#c9bd9e', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'networking-internet-devices', name: 'Networking & Internet Devices', blurb: 'Routers, modems, switches, and Wi-Fi hardware.', color: '#aabfc7', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'office-electronics', name: 'Office Electronics', blurb: 'Printers, scanners, projectors, and business machines.', color: '#b9c1bb', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'security-surveillance-electronics', name: 'Security & Surveillance Electronics', blurb: 'CCTV, alarms, video doorbells, and access control.', color: '#b4b8c4', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'personal-care-electronics', name: 'Personal Care Electronics', blurb: 'Grooming, oral care, hair styling, and health devices.', color: '#cbb4b4', primary: false, parentSlug: 'tech-everyday-accessories' },
+  { slug: 'electronic-components-diy', name: 'Electronic Components & DIY', blurb: 'Circuit boards, sensors, connectors, and repair parts.', color: '#b9c3ad', primary: false, parentSlug: 'tech-everyday-accessories' },
 ];
-const P = 'pet-essentials', H = 'home-kitchen', T = 'travel-organization', X = 'tech-everyday-accessories';
+const P = 'pet-essentials', H = 'home-kitchen', T = 'travel-organization';
 const seed: [string, string, string, number, boolean, string][] = [
   ['heatless-hair-curler-set', 'Heatless Hair Curler Set', 'haircare', 18, true, 'A soft curling rod you wear overnight to style hair without heat.'],
   ['silicone-scalp-massager', 'Silicone Scalp Massager', 'haircare', 9, true, 'A handheld silicone brush for use while shampooing.'],
@@ -39,8 +54,8 @@ const seed: [string, string, string, number, boolean, string][] = [
   ['reusable-cleaning-tool', 'Reusable Cleaning Tool', H, 10, false, 'A washable tool for kitchen and bathroom surfaces.'],
   ['travel-packing-cube-set', 'Travel Packing Cube Set', T, 26, false, 'Zip cubes that split a suitcase into clear sections.'],
   ['toiletry-organizer', 'Toiletry Organizer', T, 21, false, 'A hanging bag with compartments for bottles and tools.'],
-  ['adjustable-phone-stand', 'Adjustable Phone Stand', X, 12, false, 'A desk stand with an adjustable viewing angle.'],
-  ['laptop-stand', 'Laptop Stand', X, 29, false, 'Raises your screen toward eye level for a better posture.'],
+  ['adjustable-phone-stand', 'Adjustable Phone Stand', 'mobile-phones-accessories', 12, false, 'A desk stand with an adjustable viewing angle.'],
+  ['laptop-stand', 'Laptop Stand', 'computers-laptops', 29, false, 'Raises your screen toward eye level for a better posture.'],
 ];
 export const products: Product[] = seed.map(([slug, name, category, price, featured, short], i) => ({
   slug, name, category, short, price, featured,

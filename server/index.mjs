@@ -54,8 +54,11 @@ let catalogContentWriteQueue = Promise.resolve();
 let paypalTokenCache = null;
 const STAFF_ROLES = new Set(['admin', 'editor', 'analyst', 'fulfillment']);
 const PAYPAL_CHECKOUT_CURRENCIES = new Set(['AUD', 'CAD', 'EUR', 'GBP', 'USD']);
-const BUILTIN_CATEGORY_SLUGS = new Set(['beauty-personal-care', 'pet-essentials', 'home-kitchen', 'travel-organization', 'tech-everyday-accessories', 'skincare', 'makeup-cosmetics', 'haircare', 'nail-care', 'fragrance', 'bath-body-care', 'beauty-tools-accessories', 'eyebrow-eyelash-beauty', 'professional-beauty-services', 'personal-hygiene-feminine-care']);
-const BUILTIN_CHILD_CATEGORY_SLUGS = new Set(['skincare', 'makeup-cosmetics', 'haircare', 'nail-care', 'fragrance', 'bath-body-care', 'beauty-tools-accessories', 'eyebrow-eyelash-beauty', 'professional-beauty-services', 'personal-hygiene-feminine-care']);
+const BUILTIN_CHILD_CATEGORY_SLUGS = new Set([
+  'skincare', 'makeup-cosmetics', 'haircare', 'nail-care', 'fragrance', 'bath-body-care', 'beauty-tools-accessories', 'eyebrow-eyelash-beauty', 'professional-beauty-services', 'personal-hygiene-feminine-care',
+  'mobile-phones-accessories', 'computers-laptops', 'audio-sound-systems', 'television-home-entertainment', 'photography-videography', 'gaming-electronics', 'home-appliances', 'smart-home-electronics', 'wearable-technology', 'power-charging-solutions', 'networking-internet-devices', 'office-electronics', 'security-surveillance-electronics', 'personal-care-electronics', 'electronic-components-diy',
+]);
+const BUILTIN_CATEGORY_SLUGS = new Set(['beauty-personal-care', 'pet-essentials', 'home-kitchen', 'travel-organization', 'tech-everyday-accessories', ...BUILTIN_CHILD_CATEGORY_SLUGS]);
 const BUILTIN_PRODUCT_SLUGS = new Set(['heatless-hair-curler-set', 'silicone-scalp-massager', 'makeup-organizer', 'facial-headband-wristband-set', 'reusable-pet-hair-remover', 'dog-grooming-brush', 'portable-pet-water-bottle', 'silicone-pet-feeding-mat', 'manual-vegetable-chopper', 'oil-dispenser', 'reusable-cleaning-tool', 'travel-packing-cube-set', 'toiletry-organizer', 'adjustable-phone-stand', 'laptop-stand']);
 const BUILTIN_SKUS = new Set(Array.from({ length: 15 }, (_, index) => `KCH-${String(index + 1).padStart(3, '0')}`));
 
