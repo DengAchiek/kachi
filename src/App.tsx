@@ -10,6 +10,7 @@ import Account from './pages/Account';
 import CheckoutPage, { CheckoutReturnPage } from './pages/CheckoutPage';
 import WishlistPage from './pages/WishlistPage';
 import ComparePage from './pages/ComparePage';
+import HelpPage from './pages/HelpPage';
 export default function App() {
   return (
     <Routes>
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="checkout/cancelled" element={<CheckoutReturnPage cancelled />} />
         <Route path="wishlist" element={<WishlistPage />} />
         <Route path="compare" element={<ComparePage />} />
+        <Route path="help/:topic" element={<HelpPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

@@ -1,11 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ChevronDown, GitCompareArrows, Heart, Instagram, Menu, ShoppingBag, UserRound, X, Youtube } from 'lucide-react';
+import { ChevronDown, GitCompareArrows, Heart, Menu, ShoppingBag, UserRound, X } from 'lucide-react';
 import { useCart } from '../store/cart';
 import { recordPageView } from '../lib/analytics';
 import { useCatalog } from '../store/catalog';
 import { useShopper } from '../store/shopper';
 import ProductSearch from './ProductSearch';
+import StoreFooter from './StoreFooter';
 const desktopCategoryNames: Record<string, string> = {
   'beauty-personal-care': 'Beauty',
   'pet-essentials': 'Pets',
@@ -13,15 +14,6 @@ const desktopCategoryNames: Record<string, string> = {
   'travel-organization': 'Travel',
   'tech-everyday-accessories': 'Tech',
 };
-
-function SocialIcon({ href, label, children }: { href: string; label: string; children: ReactNode }) {
-  const className = href.trim()
-    ? 'grid size-10 place-items-center rounded-full border border-white/15 text-gray-300 transition hover:border-gold/70 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold'
-    : 'grid size-10 place-items-center rounded-full border border-white/15 text-gray-300';
-  return href.trim()
-    ? <a href={href} aria-label={label} title={label} className={className}>{children}</a>
-    : <span role="img" aria-label={`${label} profile URL not set`} title={`Add a ${label} URL in Store settings`} className={className}>{children}</span>;
-}
 
 export default function Layout() {
   const { count } = useCart();
@@ -127,21 +119,7 @@ export default function Layout() {
         <div className="border-t border-white/10 bg-[#171613]/95 px-3 py-2.5 sm:py-3"><div className="wrap flex justify-center"><ProductSearch /></div></div>
       </header>
       <main id="main"><Outlet /></main>
-      <footer className="mt-24 bg-ink py-12 text-sm text-gray-400">
-        <div className="wrap mb-4 flex justify-end"><Link to="/account" className="text-xs text-gray-500 underline underline-offset-4 hover:text-white">My account</Link></div>
-        <div className="wrap grid gap-8 md:grid-cols-4">
-          <div className="md:col-span-2"><p className="font-heading text-xl font-extrabold tracking-[0.14em] text-ivory">KACHI</p><p className="mt-2">Smart Finds. Better Living.</p><p className="mt-1">Serving the global market.</p></div>
-          <div><p className="mb-2 text-ivory">Support</p><a href={`mailto:${settings.contactEmail}`} className="block hover:text-white">{settings.contactEmail}</a><span className="block">{settings.returnsPolicy}</span></div>
-          <div>
-            <p className="mb-3 text-ivory">Follow</p>
-            <div className="flex items-center gap-2">
-              <SocialIcon href={settings.socialLinks.instagram} label="Instagram"><Instagram aria-hidden="true" size={18} strokeWidth={1.8} /></SocialIcon>
-              <SocialIcon href={settings.socialLinks.pinterest} label="Pinterest"><svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px] fill-current"><path d="M12 0C5.372 0 0 5.372 0 12c0 5.084 3.163 9.426 7.627 11.263-.108-.959-.206-2.435.043-3.487.225-.97 1.45-6.157 1.45-6.157s-.37-.74-.37-1.836c0-1.72.998-3.004 2.24-3.004 1.057 0 1.568.794 1.568 1.746 0 1.062-.676 2.65-1.024 4.124-.291 1.234.619 2.24 1.835 2.24 2.202 0 3.898-2.323 3.898-5.677 0-2.968-2.133-5.044-5.178-5.044-3.526 0-5.596 2.646-5.596 5.379 0 1.066.41 2.21.923 2.834.102.124.117.233.087.36-.096.397-.314 1.281-.357 1.46-.056.236-.185.286-.428.173-1.597-.743-2.595-3.078-2.595-4.95 0-4.029 2.926-7.725 8.435-7.725 4.43 0 7.873 3.157 7.873 7.379 0 4.402-2.776 7.946-6.63 7.946-1.295 0-2.514-.673-2.932-1.468l-.797 3.037c-.289 1.093-1.07 2.46-1.59 3.297.978.303 2.017.467 3.095.467 6.627 0 12-5.373 12-12S18.627 0 12 0z" /></svg></SocialIcon>
-              <SocialIcon href={settings.socialLinks.youtube} label="YouTube"><Youtube aria-hidden="true" size={19} strokeWidth={1.8} /></SocialIcon>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <StoreFooter />
     </>
   );
 }
