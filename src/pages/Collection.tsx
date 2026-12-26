@@ -2,6 +2,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Seo from '../components/Seo';
 import ProductCard from '../components/ProductCard';
 import CategoryArtwork from '../components/CategoryArtwork';
+import CategoryCarousel from '../components/CategoryCarousel';
 import NotFound from './NotFound';
 import { useCatalog } from '../store/catalog';
 const PAGE = 12;
@@ -44,7 +45,7 @@ export default function Collection() {
   });
   const shown = list.slice(0, page * PAGE);
   const title = cat ? cat.name : q ? `Results for “${sp.get('q')}”` : 'Shop all';
-  const pill = (active: boolean) => `rounded-full border px-4 py-1.5 text-sm transition ${active ? 'border-[#1d1c18] bg-[#1d1c18] text-white' : 'border-[#ded9ce] bg-white text-[#514d44] hover:border-[#b9a46e]'}`;
+  const carouselCategories = categories.filter((category) => !category.parentSlug || category.parentSlug === (parent?.slug ?? cat?.slug) || category.slug === slug);
   const hasFilters = Boolean(q || min > 0 || max > 0 || inStockOnly || sort !== 'featured');
   const recommendations = products.filter((product) => product.published && product.featured && !list.some((match) => match.slug === product.slug)).slice(0, 3);
 
@@ -56,9 +57,7 @@ export default function Collection() {
     {parent && <nav aria-label="Breadcrumb" className="mb-3 text-xs text-[#77736b]"><Link to={`/collections/${parent.slug}`} className="font-semibold text-[#6d5933] underline underline-offset-4">{parent.name}</Link><span className="mx-2">/</span>{cat?.name}</nav>}
     <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
     {cat && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#77736b]">{cat.blurb}</p>}
-    <nav aria-label="Product categories" className="my-6 flex gap-2 overflow-x-auto pb-1">
-      <Link to="/shop" className={pill(!cat)} aria-current={!cat ? 'page' : undefined}>All</Link>{categories.filter((category) => !category.parentSlug || category.parentSlug === (parent?.slug ?? cat?.slug) || category.slug === slug).map((category) => <Link key={category.slug} to={`/collections/${category.slug}`} className={pill(category.slug === slug)} aria-current={category.slug === slug ? 'page' : undefined}>{category.name}</Link>)}
-    </nav>
+    <CategoryCarousel key={slug ?? 'all'} categories={carouselCategories} products={products} current={slug} />
     {children.length > 0 && <section aria-label={`${cat?.name} categories`} className="mb-8"><h2 className="mb-4 font-heading text-xl font-semibold text-[#28261f]">Browse {cat?.name}</h2><div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{children.map((category) => <Link key={category.slug} to={`/collections/${category.slug}`} className="group rounded-2xl border border-[#ece8df] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#c6b58e] hover:shadow-sm"><span style={{ backgroundColor: category.color }} className="mb-3 grid size-10 place-items-center rounded-xl text-[#443b2c]"><CategoryArtwork category={category.slug} size={20} /></span><span className="block text-sm font-semibold text-[#28261f]">{category.name}</span><span className="mt-1 block text-xs leading-relaxed text-[#77736b]">{category.blurb}</span></Link>)}</div></section>}
     <div className="mb-5 grid gap-3 rounded-2xl border border-[#ece8df] bg-[#f7f5f0] p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:items-end">
       <label className="block"><span className="sr-only">Search products</span><input type="search" value={sp.get('q') ?? ''} onChange={(event) => set('q', event.target.value)} placeholder="Search products or SKU" className="min-h-12 w-full rounded-xl border border-[#ded9ce] bg-white px-4 text-sm outline-none transition placeholder:text-[#a09b90] focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
