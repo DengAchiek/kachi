@@ -45,6 +45,7 @@ export default function ProductPage() {
   if (!p) return <NotFound />;
   const purchasable = p.priceVerified === true && p.published && p.inStock && (p.inventoryQty === undefined || p.inventoryQty > 0);
   const v = variant || p.variants[0], cat = categories.find((category) => category.slug === p.category);
+  const parentCategory = categories.find((category) => category.slug === cat?.parentSlug);
   const gallery = [...new Set([p.image, ...(p.images ?? [])].filter((image): image is string => Boolean(image)))];
   const displayProduct = gallery[imageIndex] ? { ...p, image: gallery[imageIndex] } : p;
   const changeQty = (delta: number) => setQty((current) => Math.max(1, Math.min(20, current + delta)));
@@ -66,7 +67,7 @@ export default function ProductPage() {
   return (
     <div className="wrap max-w-6xl py-8 sm:py-12">
       <Seo title={p.seoTitle} description={p.seoDescription} jsonLd={ld} />
-      <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-[#77736b] sm:mb-8 sm:text-sm"><Link to="/shop" className="inline-flex items-center gap-1.5 transition hover:text-black"><ArrowLeft size={14} />Shop</Link><span aria-hidden="true">/</span><Link to={`/collections/${cat?.slug}`} className="transition hover:text-black">{cat?.name}</Link></nav>
+      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-xs text-[#77736b] sm:mb-8 sm:text-sm"><Link to="/shop" className="inline-flex items-center gap-1.5 transition hover:text-black"><ArrowLeft size={14} />Shop</Link>{parentCategory && <><span aria-hidden="true">/</span><Link to={`/collections/${parentCategory.slug}`} className="transition hover:text-black">{parentCategory.name}</Link></>}{cat && <><span aria-hidden="true">/</span><Link to={`/collections/${cat.slug}`} className="transition hover:text-black">{cat.name}</Link></>}</nav>
       <div className="grid items-start gap-7 md:grid-cols-[1.08fr_.92fr] md:gap-10 lg:gap-14">
         <div className="rounded-[1.75rem] border border-[#ece8df] bg-[#f5f2ec] p-3 shadow-[0_16px_48px_-42px_rgba(25,22,15,0.35)] sm:rounded-[2rem] sm:p-5">
           <ProductImage p={displayProduct} loading="eager" className="aspect-square w-full rounded-[1.25rem] sm:rounded-[1.5rem]" />

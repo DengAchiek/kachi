@@ -48,7 +48,7 @@ export default function Layout() {
           <nav aria-label="Main" className="col-start-2 hidden items-center justify-self-center gap-0.5 xl:flex">
             <NavLink to="/" end className={({ isActive }) => nav(isActive)}>Home</NavLink>
             <NavLink to="/shop" className={({ isActive }) => nav(isActive)}>Shop all</NavLink>
-            {categories.map((c) => <NavLink key={c.slug} to={`/collections/${c.slug}`} aria-label={c.name} title={c.name} className={({ isActive }) => nav(isActive)}>{desktopCategoryNames[c.slug] ?? c.name}</NavLink>)}
+            {categories.filter((c) => !c.parentSlug).map((c) => <NavLink key={c.slug} to={`/collections/${c.slug}`} aria-label={c.name} title={c.name} className={({ isActive }) => nav(isActive)}>{desktopCategoryNames[c.slug] ?? c.name}</NavLink>)}
           </nav>
           <div className="col-start-3 flex shrink-0 items-center justify-self-end gap-1 sm:gap-3">
             <Link to="/wishlist" aria-label="Saved finds" title="Saved finds" className="grid size-10 shrink-0 place-items-center rounded-full border border-white/15 text-white transition hover:border-gold/70 hover:bg-white/5"><Heart size={18} strokeWidth={1.8} /></Link>
@@ -65,7 +65,7 @@ export default function Layout() {
             <NavLink to="/account" className={({ isActive }) => mobileNav(isActive)}>Account / sign in</NavLink>
             <NavLink to="/compare" className={({ isActive }) => mobileNav(isActive)}>Compare products ({compare.length}/4)</NavLink>
             <div className="my-1 border-t border-white/10" />
-            {categories.map((c) => <NavLink key={c.slug} to={`/collections/${c.slug}`} className={({ isActive }) => mobileNav(isActive)}>{c.name}</NavLink>)}
+            {categories.filter((c) => !c.parentSlug).map((c) => <NavLink key={c.slug} to={`/collections/${c.slug}`} className={({ isActive }) => mobileNav(isActive)}>{c.name}</NavLink>)}
           </nav>
         </div>
         <div className="border-t border-white/10 bg-[#171613]/95 px-3 py-2.5 sm:py-3"><div className="wrap flex justify-center"><ProductSearch /></div></div>

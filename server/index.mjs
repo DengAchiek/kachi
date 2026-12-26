@@ -54,7 +54,8 @@ let catalogContentWriteQueue = Promise.resolve();
 let paypalTokenCache = null;
 const STAFF_ROLES = new Set(['admin', 'editor', 'analyst', 'fulfillment']);
 const PAYPAL_CHECKOUT_CURRENCIES = new Set(['AUD', 'CAD', 'EUR', 'GBP', 'USD']);
-const BUILTIN_CATEGORY_SLUGS = new Set(['beauty-personal-care', 'pet-essentials', 'home-kitchen', 'travel-organization', 'tech-everyday-accessories']);
+const BUILTIN_CATEGORY_SLUGS = new Set(['beauty-personal-care', 'pet-essentials', 'home-kitchen', 'travel-organization', 'tech-everyday-accessories', 'skincare', 'makeup-cosmetics', 'haircare', 'nail-care', 'fragrance', 'bath-body-care', 'beauty-tools-accessories', 'eyebrow-eyelash-beauty', 'professional-beauty-services', 'personal-hygiene-feminine-care']);
+const BUILTIN_CHILD_CATEGORY_SLUGS = new Set(['skincare', 'makeup-cosmetics', 'haircare', 'nail-care', 'fragrance', 'bath-body-care', 'beauty-tools-accessories', 'eyebrow-eyelash-beauty', 'professional-beauty-services', 'personal-hygiene-feminine-care']);
 const BUILTIN_PRODUCT_SLUGS = new Set(['heatless-hair-curler-set', 'silicone-scalp-massager', 'makeup-organizer', 'facial-headband-wristband-set', 'reusable-pet-hair-remover', 'dog-grooming-brush', 'portable-pet-water-bottle', 'silicone-pet-feeding-mat', 'manual-vegetable-chopper', 'oil-dispenser', 'reusable-cleaning-tool', 'travel-packing-cube-set', 'toiletry-organizer', 'adjustable-phone-stand', 'laptop-stand']);
 const BUILTIN_SKUS = new Set(Array.from({ length: 15 }, (_, index) => `KCH-${String(index + 1).padStart(3, '0')}`));
 
@@ -1588,13 +1589,17 @@ async function handleApi(req, res, url) {
       const slug = catalogSlug(body.slug || name);
       const color = body.color === undefined ? '#cdb892' : body.color;
       const primary = body.primary === undefined ? false : body.primary;
+      const parentSlug = typeof body.parentSlug === 'string' ? body.parentSlug.trim() : '';
       if (!name || name.length > 80 || !slug || slug.length > 100 || (body.slug && !/^[a-z0-9-]{1,100}$/.test(body.slug)) || blurb.length > 240 || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color) || typeof primary !== 'boolean') {
         return sendJson(res, 400, { error: 'Enter a category name, short description, and valid color.' });
       }
       const category = await withCatalogContentLock(async () => {
         const content = await readCatalogContent();
         if (BUILTIN_CATEGORY_SLUGS.has(slug) || content.categories.some((entry) => entry.slug === slug)) return null;
-        const created = { slug, name, blurb, color, primary };
+        if (parentSlug && (BUILTIN_CHILD_CATEGORY_SLUGS.has(parentSlug) || !(BUILTIN_CATEGORY_SLUGS.has(parentSlug) || content.categories.some((entry) => entry.slug === parentSlug && !entry.parentSlug)))) {
+          throw Object.assign(new Error('Choose an existing main category as the parent.'), { status: 400 });
+        }
+        const created = { slug, name, blurb, color, primary, ...(parentSlug ? { parentSlug } : {}) };
         await writeCatalogContent({ ...content, categories: [...content.categories, created] });
         if (primary) {
           const settings = await readStoreSettings();

@@ -36,7 +36,7 @@ export default function Home() {
       {activePromotion && <div className="bg-[#f2ecdc] px-4 py-3 text-center text-xs text-[#49402e] sm:text-sm"><span className="font-semibold">{activePromotion.kind === 'percent' ? `${activePromotion.value}% off` : `${fmt(activePromotion.value, settings.currency)} off`}</span>{activePromotion.description && <span> · {activePromotion.description}</span>}<span> · Use code </span><code className="rounded bg-white/70 px-1.5 py-0.5 font-mono font-bold tracking-wide">{activePromotion.code}</code><Link to="/shop" className="ml-2 inline-flex items-center gap-1 font-semibold underline underline-offset-4">Shop offer <ArrowRight size={13} /></Link></div>}
       <nav aria-label="Shop by category" className="border-b border-[#e9e5dc] bg-white">
         <div className="wrap grid grid-cols-2 divide-x divide-y divide-[#eeeae2] sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-5">
-          {categories.map((c) => <Link key={c.slug} to={`/collections/${c.slug}`} className="flex min-h-14 items-center justify-center gap-2 px-2 py-3 text-center text-[10px] font-semibold text-[#504b40] transition hover:bg-[#faf8f3] hover:text-[#8b713d] sm:min-h-16 sm:text-xs"><CategoryArtwork category={c.slug} size={16} className="shrink-0 text-[#9c8658]" /><span>{c.name}</span></Link>)}
+          {categories.filter((c) => !c.parentSlug).map((c) => <Link key={c.slug} to={`/collections/${c.slug}`} className="flex min-h-14 items-center justify-center gap-2 px-2 py-3 text-center text-[10px] font-semibold text-[#504b40] transition hover:bg-[#faf8f3] hover:text-[#8b713d] sm:min-h-16 sm:text-xs"><CategoryArtwork category={c.slug} size={16} className="shrink-0 text-[#9c8658]" /><span>{c.name}</span></Link>)}
         </div>
       </nav>
       <section id="collections" className="wrap scroll-mt-28 py-14 sm:py-20">
@@ -45,7 +45,7 @@ export default function Home() {
           <Link to="/shop" className="mb-1 inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#5d5035] hover:text-black">View all <ArrowRight size={15} /></Link>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
-          {(focusedCategories.length ? focusedCategories : categories).map((c) => (
+          {(focusedCategories.length ? focusedCategories : categories.filter((c) => !c.parentSlug)).map((c) => (
             <Link key={c.slug} to={`/collections/${c.slug}`} className="group flex min-h-[148px] flex-col justify-between rounded-2xl border border-[#ece8df] bg-white p-4 shadow-[0_8px_24px_-22px_rgba(30,24,15,0.4)] transition duration-300 hover:-translate-y-1 hover:border-[#d9cba8] hover:shadow-[0_18px_35px_-24px_rgba(30,24,15,0.35)] sm:min-h-[168px] sm:p-5">
               <span className="grid size-11 place-items-center rounded-2xl text-[#504735] transition group-hover:scale-105" style={{ backgroundColor: `${c.color}88` }}><CategoryArtwork category={c.slug} size={22} /></span>
               <span className="mt-5 flex items-end justify-between gap-2"><span><span className="block text-sm font-bold leading-snug text-[#24221d]">{c.name}</span><span className="mt-1 block text-[11px] leading-relaxed text-[#77736b]">{c.blurb}</span></span><CircleArrowRight size={19} className="mb-0.5 shrink-0 text-[#a3926d] transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#26231d]" /></span>

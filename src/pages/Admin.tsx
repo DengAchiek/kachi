@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, BarChart3, ClipboardList, House, ImagePlus, KeyRound, LayoutDashboard, LogOut, Menu, MessageSquareQuote, Package, RefreshCw, Save, ScrollText, Search, Settings, ShieldCheck, Store, Tag, UserRound, UsersRound, Video, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Promotion, StoreSettings, useCatalog } from '../store/catalog';
+import type { Category } from '../data/products';
 import { fmt } from '../lib/format';
 
 type Analytics = {
@@ -22,6 +23,13 @@ type Draft = {
   inventoryQty: string; variants: string; features: string; image: string; images: string; imageAlt: string; video: string;
   inStock: boolean; featured: boolean; published: boolean;
 };
+
+function CategoryOptions({ categories }: { categories: Category[] }) {
+  return <>{categories.filter((category) => !category.parentSlug).map((category) => {
+    const children = categories.filter((child) => child.parentSlug === category.slug);
+    return children.length ? <optgroup key={category.slug} label={category.name}><option value={category.slug}>{category.name} (general)</option>{children.map((child) => <option key={child.slug} value={child.slug}>{child.name}</option>)}</optgroup> : <option key={category.slug} value={category.slug}>{category.name}</option>;
+  })}</>;
+}
 type AdminSection = 'overview' | 'products' | 'orders' | 'customers' | 'reviews' | 'promotions' | 'homepage' | 'settings' | 'accounts' | 'activity';
 
 const sidebarItems = [
@@ -310,7 +318,7 @@ export default function Admin() {
   const [draft, setDraft] = useState<Draft>({ name: '', category: '', sku: '', short: '', description: '', seoTitle: '', seoDescription: '', price: '', compareAt: '', inventoryQty: '0', variants: '', features: '', image: '', images: '', imageAlt: '', video: '', inStock: true, featured: false, published: true });
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
-  const [categoryDraft, setCategoryDraft] = useState({ name: '', blurb: '', color: '#cdb892', primary: false });
+  const [categoryDraft, setCategoryDraft] = useState({ name: '', blurb: '', color: '#cdb892', primary: false, parentSlug: '' });
   const [savingCategory, setSavingCategory] = useState(false);
   const [categoryNotice, setCategoryNotice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -726,7 +734,7 @@ export default function Admin() {
         body: JSON.stringify(categoryDraft),
       });
       await refresh();
-      setCategoryDraft({ name: '', blurb: '', color: '#cdb892', primary: false });
+      setCategoryDraft({ name: '', blurb: '', color: '#cdb892', primary: false, parentSlug: '' });
       setCategoryNotice('Category created and added to the storefront.');
       setShowCategoryForm(false);
     } catch (error) {
@@ -857,6 +865,10 @@ export default function Admin() {
 
         <section id="products" aria-labelledby="products-heading" hidden={activeSection !== 'products'}>
           <div className="mb-5 flex flex-wrap items-end justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9c8658]">Catalog editor</p><h2 id="products-heading" className="mt-1 font-heading text-2xl font-semibold text-[#25231e]">Products, prices &amp; media</h2><p className="mt-2 max-w-2xl text-sm text-[#77736b]">Create categories and products here, then manage pricing, inventory, images and visibility.</p></div><div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs text-[#858075]">{products.length} products · {categories.length} categories</span><button type="button" onClick={() => { setCategoryNotice(''); setShowCategoryForm(true); }} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ded9ce] bg-white px-4 text-xs font-semibold text-[#514d44] transition hover:bg-[#faf8f3]"><Tag size={14} />New category</button><button type="button" onClick={() => creatingProduct ? setCreatingProduct(false) : startCreatingProduct()} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#1d1c18] px-4 text-xs font-semibold text-white transition hover:bg-[#3a3529]"><Package size={14} />{creatingProduct ? 'Cancel product' : 'Create product'}</button></div></div>
+          <details className="mb-5 rounded-2xl border border-[#e9e4d9] bg-white p-4 sm:p-5">
+            <summary className="cursor-pointer text-sm font-semibold text-[#343129]">Browse category structure <span className="ml-2 text-xs font-normal text-[#858075]">{categories.length} categories</span></summary>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{categories.filter((category) => !category.parentSlug).map((parent) => <div key={parent.slug} className="rounded-xl border border-[#eeeae2] bg-[#faf9f6] p-3"><a href={`/collections/${parent.slug}`} className="text-sm font-semibold text-[#514735] underline decoration-[#cdbb91] underline-offset-4">{parent.name}</a><div className="mt-2 flex flex-wrap gap-1.5">{categories.filter((child) => child.parentSlug === parent.slug).map((child) => <a key={child.slug} href={`/collections/${child.slug}`} className="rounded-full border border-[#e3dccd] bg-white px-2.5 py-1 text-xs text-[#615747] hover:border-[#b9a46e]">{child.name}</a>)}</div></div>)}</div>
+          </details>
           <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
             <aside className="hidden overflow-hidden rounded-2xl border border-[#e9e4d9] bg-white lg:block"><label className="block border-b border-[#eeeae2] p-3"><span className="sr-only">Search products</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a product" className="min-h-10 w-full rounded-lg bg-[#f6f4ef] px-3 text-sm outline-none focus:ring-2 focus:ring-[#d6b779]/30" /></label><div className="max-h-[660px] overflow-y-auto p-2">{filtered.map((product) => <button key={product.slug} onClick={() => { setCreatingProduct(false); setSlug(product.slug); }} className={'mb-1 w-full rounded-xl px-3 py-3 text-left transition ' + (!creatingProduct && product.slug === selected?.slug ? 'bg-[#f2ede1] text-[#28251d]' : 'text-[#615d54] hover:bg-[#faf8f3]')}><span className="block text-xs font-semibold">{product.name}</span><span className="mt-1 block text-[10px] text-[#8a857a]">{categories.find((category) => category.slug === product.category)?.name}</span></button>)}</div></aside>
             <div className="min-w-0">
@@ -866,7 +878,7 @@ export default function Admin() {
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   <label className="text-xs font-semibold text-[#49463f]">Product name<input required maxLength={120} value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
                   <label className="text-xs font-semibold text-[#49463f]">SKU<input required maxLength={80} value={draft.sku} onChange={(event) => setDraft((current) => ({ ...current, sku: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
-                  <label className="text-xs font-semibold text-[#49463f]">Category<select value={draft.category} onChange={(event) => setDraft((current) => ({ ...current, category: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm font-normal outline-none focus:border-[#a48a55]">{categories.map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}</select></label>
+                  <label className="text-xs font-semibold text-[#49463f]">Category<select required value={draft.category} onChange={(event) => setDraft((current) => ({ ...current, category: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm font-normal outline-none focus:border-[#a48a55]"><CategoryOptions categories={categories} /></select></label>
                 </div>
                   <label className="mt-4 block text-xs font-semibold text-[#49463f]">Short description<input required maxLength={400} value={draft.short} onChange={(event) => setDraft((current) => ({ ...current, short: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
                 <label className="mt-4 block text-xs font-semibold text-[#49463f]">Product description<textarea rows={3} maxLength={8000} value={draft.description} onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))} className="mt-2 w-full rounded-xl border border-[#ded9ce] px-3 py-3 text-sm font-normal leading-relaxed outline-none focus:border-[#a48a55]" /></label>
@@ -894,6 +906,7 @@ export default function Admin() {
           <form role="dialog" aria-modal="true" aria-labelledby="create-category-heading" onSubmit={(event) => void createCategory(event)} className="w-full max-w-lg rounded-2xl border border-[#e9e4d9] bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-3"><div><span className="grid size-10 place-items-center rounded-xl bg-[#f2ede1] text-[#816b3e]"><Tag size={18} /></span><h3 id="create-category-heading" className="mt-4 font-heading text-xl font-semibold text-[#25231e]">Create a category</h3><p className="mt-1 text-sm text-[#77736b]">A new collection will appear in the shop navigation and category filters.</p></div><button type="button" aria-label="Close category form" onClick={() => setShowCategoryForm(false)} className="grid size-9 place-items-center rounded-full text-[#77736b] hover:bg-[#f5f3ef]"><X size={17} /></button></div>
             <label className="mt-5 block text-xs font-semibold text-[#49463f]">Category name<input required maxLength={80} autoFocus value={categoryDraft.name} onChange={(event) => setCategoryDraft((current) => ({ ...current, name: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] px-3 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
+            <label className="mt-3 block text-xs font-semibold text-[#49463f]">Parent category<select value={categoryDraft.parentSlug} onChange={(event) => setCategoryDraft((current) => ({ ...current, parentSlug: event.target.value }))} className="mt-2 min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm font-normal outline-none focus:border-[#a48a55]"><option value="">Main category</option>{categories.filter((category) => !category.parentSlug).map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}</select></label>
             <label className="mt-3 block text-xs font-semibold text-[#49463f]">Short description<textarea rows={2} maxLength={240} value={categoryDraft.blurb} onChange={(event) => setCategoryDraft((current) => ({ ...current, blurb: event.target.value }))} className="mt-2 w-full rounded-xl border border-[#ded9ce] px-3 py-2 text-sm font-normal outline-none focus:border-[#a48a55]" /></label>
             <div className="mt-3 flex items-center gap-3"><label className="text-xs font-semibold text-[#49463f]">Category color<input aria-label="Category color" type="color" value={categoryDraft.color} onChange={(event) => setCategoryDraft((current) => ({ ...current, color: event.target.value }))} className="mt-2 block h-10 w-16 cursor-pointer rounded-lg border border-[#ded9ce] bg-white p-1" /></label><label className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-full border border-[#e9e4d9] bg-[#faf9f6] px-3 text-xs font-medium text-[#514d44]"><input type="checkbox" checked={categoryDraft.primary} onChange={(event) => setCategoryDraft((current) => ({ ...current, primary: event.target.checked }))} className="accent-[#8b713d]" />Highlight on homepage</label></div>
             {categoryNotice && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{categoryNotice}</p>}

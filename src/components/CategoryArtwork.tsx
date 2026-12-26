@@ -1,4 +1,4 @@
-import { Home, Luggage, PawPrint, Smartphone, Sparkles } from 'lucide-react';
+import { Bath, Brush, Droplets, FlaskConical, Home, Luggage, Paintbrush, PawPrint, Scissors, ShieldPlus, Smartphone, Sparkles, WandSparkles } from 'lucide-react';
 
 const icons = {
   'beauty-personal-care': Sparkles,
@@ -6,6 +6,16 @@ const icons = {
   'home-kitchen': Home,
   'travel-organization': Luggage,
   'tech-everyday-accessories': Smartphone,
+  skincare: Droplets,
+  'makeup-cosmetics': Paintbrush,
+  haircare: Scissors,
+  'nail-care': Sparkles,
+  fragrance: FlaskConical,
+  'bath-body-care': Bath,
+  'beauty-tools-accessories': Brush,
+  'eyebrow-eyelash-beauty': WandSparkles,
+  'professional-beauty-services': Sparkles,
+  'personal-hygiene-feminine-care': ShieldPlus,
 };
 
 export default function CategoryArtwork({ category, size = 28, className = '' }: { category: string; size?: number; className?: string }) {

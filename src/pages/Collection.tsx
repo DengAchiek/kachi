@@ -1,6 +1,8 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Seo from '../components/Seo';
 import ProductCard from '../components/ProductCard';
+import CategoryArtwork from '../components/CategoryArtwork';
+import NotFound from './NotFound';
 import { useCatalog } from '../store/catalog';
 const PAGE = 12;
 
@@ -9,6 +11,8 @@ export default function Collection() {
   const { products, categories, settings } = useCatalog();
   const [sp, setSp] = useSearchParams();
   const cat = categories.find((category) => category.slug === slug);
+  const parent = categories.find((category) => category.slug === cat?.parentSlug);
+  const children = categories.filter((category) => category.parentSlug === cat?.slug && Boolean(cat));
   const q = (sp.get('q') ?? '').toLowerCase().trim();
   const sort = sp.get('sort') ?? 'featured';
   const min = Number(sp.get('min') ?? 0);
@@ -23,7 +27,8 @@ export default function Collection() {
   };
   let list = products.filter((product) => {
     const text = `${product.name} ${product.short} ${product.description} ${product.sku} ${product.keywords.join(' ')} ${categories.find((category) => category.slug === product.category)?.name ?? ''}`.toLowerCase();
-    if (!product.published || (cat && product.category !== cat.slug) || (q && !text.includes(q))) return false;
+    const belongsToCollection = !cat || product.category === cat.slug || categories.some((category) => category.slug === product.category && category.parentSlug === cat.slug);
+    if (!product.published || !belongsToCollection || (q && !text.includes(q))) return false;
     if (min > 0 || max > 0) {
       if (!product.priceVerified || (min > 0 && product.price < min) || (max > 0 && product.price > max)) return false;
     }
@@ -43,14 +48,18 @@ export default function Collection() {
   const hasFilters = Boolean(q || min > 0 || max > 0 || inStockOnly || sort !== 'featured');
   const recommendations = products.filter((product) => product.published && product.featured && !list.some((match) => match.slug === product.slug)).slice(0, 3);
 
+  if (slug && !cat) return <NotFound />;
+
   return <main className="wrap py-8 sm:py-12">
     <Seo title={`${title} | KACHI`} description={cat ? cat.blurb : 'Browse every KACHI product.'} />
     <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9c8658]">Explore the KACHI edit</p>
+    {parent && <nav aria-label="Breadcrumb" className="mb-3 text-xs text-[#77736b]"><Link to={`/collections/${parent.slug}`} className="font-semibold text-[#6d5933] underline underline-offset-4">{parent.name}</Link><span className="mx-2">/</span>{cat?.name}</nav>}
     <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
     {cat && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#77736b]">{cat.blurb}</p>}
     <nav aria-label="Product categories" className="my-6 flex gap-2 overflow-x-auto pb-1">
-      <Link to="/shop" className={pill(!cat)} aria-current={!cat ? 'page' : undefined}>All</Link>{categories.map((category) => <Link key={category.slug} to={`/collections/${category.slug}`} className={pill(category.slug === slug)} aria-current={category.slug === slug ? 'page' : undefined}>{category.name}</Link>)}
+      <Link to="/shop" className={pill(!cat)} aria-current={!cat ? 'page' : undefined}>All</Link>{categories.filter((category) => !category.parentSlug || category.parentSlug === (parent?.slug ?? cat?.slug) || category.slug === slug).map((category) => <Link key={category.slug} to={`/collections/${category.slug}`} className={pill(category.slug === slug)} aria-current={category.slug === slug ? 'page' : undefined}>{category.name}</Link>)}
     </nav>
+    {children.length > 0 && <section aria-label={`${cat?.name} categories`} className="mb-8"><h2 className="mb-4 font-heading text-xl font-semibold text-[#28261f]">Browse {cat?.name}</h2><div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{children.map((category) => <Link key={category.slug} to={`/collections/${category.slug}`} className="group rounded-2xl border border-[#ece8df] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#c6b58e] hover:shadow-sm"><span style={{ backgroundColor: category.color }} className="mb-3 grid size-10 place-items-center rounded-xl text-[#443b2c]"><CategoryArtwork category={category.slug} size={20} /></span><span className="block text-sm font-semibold text-[#28261f]">{category.name}</span><span className="mt-1 block text-xs leading-relaxed text-[#77736b]">{category.blurb}</span></Link>)}</div></section>}
     <div className="mb-5 grid gap-3 rounded-2xl border border-[#ece8df] bg-[#f7f5f0] p-3 sm:p-4 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:items-end">
       <label className="block"><span className="sr-only">Search products</span><input type="search" value={sp.get('q') ?? ''} onChange={(event) => set('q', event.target.value)} placeholder="Search products or SKU" className="min-h-12 w-full rounded-xl border border-[#ded9ce] bg-white px-4 text-sm outline-none transition placeholder:text-[#a09b90] focus:border-[#a48a55] focus:ring-2 focus:ring-[#d6b779]/25" /></label>
       <label className="block"><span className="mb-1 block px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#827b6c]">Sort by</span><select value={sort} onChange={(event) => set('sort', event.target.value)} className="min-h-11 w-full rounded-xl border border-[#ded9ce] bg-white px-3 text-sm text-[#343129] outline-none focus:border-[#a48a55] sm:min-w-40"><option value="featured">Featured</option><option value="available">Availability</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
